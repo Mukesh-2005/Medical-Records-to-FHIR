@@ -1,0 +1,21 @@
+{
+  "_about": "THE ONE PLACE where the folders outside the repository are named (read by src/paths.py and tools/paths_cli.py). 'base' and every entry are placeholders: point them at your own folders. Entries are relative to 'base' unless they hold a drive letter. Environment variable FHIR_PATHS may name another copy of this file.",
+  "base": "data",
+  "paths": {
+    "envs": "envs",
+    "medspacy_python": "envs\\medspacy_trial\\Scripts\\python.exe",
+    "athena": "reference\\athena",
+    "athena_tables": "reference\\athena_tables",
+    "fhir_validator": "reference\\fhir_validator",
+    "external_raw": "data\\external_raw",
+    "own_packets": "data\\own_packets",
+    "dev_ood": "eval\\dev_ood",
+    "regression_set": "eval\\regression_set",
+    "regression_pdf": "eval\\regression_set\\regression.pdf",
+    "sealed_test": "sealed\\sealed_test",
+    "blind_labs": "blind\\blind_labs",
+    "blind_labs2": "blind\\blind_labs2",
+    "blind_labs3": "blind\\blind_labs3",
+    "runs": "runs"
+  }
+}

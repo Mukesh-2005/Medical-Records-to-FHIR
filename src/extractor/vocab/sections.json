@@ -1,0 +1,14 @@
+{
+ "source": "Written from general knowledge of the section names of the HL7 C-CDA standard and the LOINC document section titles (allergies and intolerances, medications, problem list, procedures, immunizations, family history, social history, results, vital signs, plan of treatment), with plain English variants. Not taken from any packet.",
+ "categories": [
+  ["family", ["family history", "family medical history", "fhx"]],
+  ["social", ["social history"]],
+  ["allergies", ["allergies and intolerances", "allergies and adverse reactions", "adverse reactions", "allergies", "allergy", "intolerances"]],
+  ["immunizations", ["immunizations", "immunization", "immunisations", "immunisation", "vaccinations", "vaccination", "vaccines"]],
+  ["medications", ["medications", "medication", "medicines", "meds"]],
+  ["procedures", ["procedures", "procedure", "surgeries", "surgical history", "operations"]],
+  ["problems", ["problem list", "problems", "diagnoses", "diagnosis", "medical history", "past medical history", "conditions", "comorbidities"]],
+  ["other", ["results", "laboratory results", "lab results", "vital signs", "vitals", "plan of treatment", "plan", "assessment", "assessment and plan", "instructions", "encounters", "demographics", "goals", "functional status", "mental status", "reason for visit", "chief complaint", "physical exam", "physical examination", "review of systems", "history of present illness", "hospital course", "follow up"]]
+ ],
+ "qualifiers": ["active", "current", "home", "discharge", "admission", "admitting", "discharging", "hospital", "outpatient", "inpatient", "past", "prior", "previous", "recent", "list", "of", "on", "at", "to", "before", "after", "upon", "the", "and", "history", "record", "records", "summary", "known", "drug", "reported", "reconciliation", "patient", "s", "resolved", "chronic", "secondary", "primary", "other", "all"]
+}

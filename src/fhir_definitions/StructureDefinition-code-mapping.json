@@ -1,0 +1,112 @@
+{
+ "resourceType": "StructureDefinition",
+ "id": "code-mapping",
+ "url": "urn:frs:StructureDefinition:code-mapping",
+ "version": "1.0.0",
+ "name": "CodeMapping",
+ "title": "How a code was found",
+ "status": "active",
+ "description": "FHIR R4 has no element on a Coding for the way it was chosen.",
+ "fhirVersion": "4.0.1",
+ "kind": "complex-type",
+ "abstract": false,
+ "context": [
+  {
+   "type": "element",
+   "expression": "Coding"
+  }
+ ],
+ "type": "Extension",
+ "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+ "derivation": "constraint",
+ "differential": {
+  "element": [
+   {
+    "id": "Extension",
+    "path": "Extension",
+    "short": "How a code was found",
+    "definition": "FHIR R4 has no element on a Coding for the way it was chosen."
+   },
+   {
+    "id": "Extension.extension",
+    "path": "Extension.extension",
+    "slicing": {
+     "discriminator": [
+      {
+       "type": "value",
+       "path": "url"
+      }
+     ],
+     "rules": "closed"
+    },
+    "min": 1
+   },
+   {
+    "id": "Extension.extension:method",
+    "path": "Extension.extension",
+    "sliceName": "method",
+    "short": "how the code was found",
+    "min": 1,
+    "max": "1"
+   },
+   {
+    "id": "Extension.extension:method.extension",
+    "path": "Extension.extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.extension:method.url",
+    "path": "Extension.extension.url",
+    "fixedUri": "method"
+   },
+   {
+    "id": "Extension.extension:method.value[x]",
+    "path": "Extension.extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "string"
+     }
+    ]
+   },
+   {
+    "id": "Extension.extension:confidence",
+    "path": "Extension.extension",
+    "sliceName": "confidence",
+    "short": "0 to 1",
+    "min": 1,
+    "max": "1"
+   },
+   {
+    "id": "Extension.extension:confidence.extension",
+    "path": "Extension.extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.extension:confidence.url",
+    "path": "Extension.extension.url",
+    "fixedUri": "confidence"
+   },
+   {
+    "id": "Extension.extension:confidence.value[x]",
+    "path": "Extension.extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "decimal"
+     }
+    ]
+   },
+   {
+    "id": "Extension.url",
+    "path": "Extension.url",
+    "fixedUri": "urn:frs:StructureDefinition:code-mapping"
+   },
+   {
+    "id": "Extension.value[x]",
+    "path": "Extension.value[x]",
+    "max": "0"
+   }
+  ]
+ }
+}

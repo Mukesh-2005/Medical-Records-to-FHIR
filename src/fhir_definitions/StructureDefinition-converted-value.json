@@ -1,0 +1,112 @@
+{
+ "resourceType": "StructureDefinition",
+ "id": "converted-value",
+ "url": "urn:frs:StructureDefinition:converted-value",
+ "version": "1.0.0",
+ "name": "ConvertedValue",
+ "title": "A measured value in another unit",
+ "status": "active",
+ "description": "FHIR R4 has one value per Observation. A second Observation would count one result twice.",
+ "fhirVersion": "4.0.1",
+ "kind": "complex-type",
+ "abstract": false,
+ "context": [
+  {
+   "type": "element",
+   "expression": "Observation"
+  }
+ ],
+ "type": "Extension",
+ "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+ "derivation": "constraint",
+ "differential": {
+  "element": [
+   {
+    "id": "Extension",
+    "path": "Extension",
+    "short": "A measured value in another unit",
+    "definition": "FHIR R4 has one value per Observation. A second Observation would count one result twice."
+   },
+   {
+    "id": "Extension.extension",
+    "path": "Extension.extension",
+    "slicing": {
+     "discriminator": [
+      {
+       "type": "value",
+       "path": "url"
+      }
+     ],
+     "rules": "closed"
+    },
+    "min": 1
+   },
+   {
+    "id": "Extension.extension:value",
+    "path": "Extension.extension",
+    "sliceName": "value",
+    "short": "the value in the usual US unit",
+    "min": 1,
+    "max": "1"
+   },
+   {
+    "id": "Extension.extension:value.extension",
+    "path": "Extension.extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.extension:value.url",
+    "path": "Extension.extension.url",
+    "fixedUri": "value"
+   },
+   {
+    "id": "Extension.extension:value.value[x]",
+    "path": "Extension.extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "Quantity"
+     }
+    ]
+   },
+   {
+    "id": "Extension.extension:substance",
+    "path": "Extension.extension",
+    "sliceName": "substance",
+    "short": "the substance, when the unit change also changes what is stated",
+    "min": 0,
+    "max": "1"
+   },
+   {
+    "id": "Extension.extension:substance.extension",
+    "path": "Extension.extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.extension:substance.url",
+    "path": "Extension.extension.url",
+    "fixedUri": "substance"
+   },
+   {
+    "id": "Extension.extension:substance.value[x]",
+    "path": "Extension.extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "string"
+     }
+    ]
+   },
+   {
+    "id": "Extension.url",
+    "path": "Extension.url",
+    "fixedUri": "urn:frs:StructureDefinition:converted-value"
+   },
+   {
+    "id": "Extension.value[x]",
+    "path": "Extension.value[x]",
+    "max": "0"
+   }
+  ]
+ }
+}

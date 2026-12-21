@@ -1,0 +1,18 @@
+{
+ "source": "Approved by the owner on 2026-12-13 (docs/unit_factors_proposed.md). Molar masses from PubChem; cross-checked with Labcorp's SI Unit Conversion Table. 'components' are LOINC component names; a factor applies to that substance in blood, serum or plasma only.",
+ "rows": [
+  {"components": ["Glucose", "Fasting glucose"], "from": "mmol/L", "to": "mg/dL", "factor": "18.016"},
+  {"components": ["Creatinine"], "from": "umol/L", "to": "mg/dL", "factor": "0.011312"},
+  {"components": ["Urea"], "from": "mmol/L", "to": "mg/dL", "factor": "2.8014", "as": "Urea nitrogen"},
+  {"components": ["Cholesterol", "Cholesterol in HDL", "Cholesterol in LDL"], "from": "mmol/L", "to": "mg/dL", "factor": "38.67"},
+  {"components": ["Triglyceride"], "from": "mmol/L", "to": "mg/dL", "factor": "88.54"},
+  {"components": ["Calcium"], "from": "mmol/L", "to": "mg/dL", "factor": "4.008"},
+  {"components": ["Magnesium"], "from": "mmol/L", "to": "mg/dL", "factor": "2.4305"},
+  {"components": ["Phosphate"], "from": "mmol/L", "to": "mg/dL", "factor": "3.0974"},
+  {"components": ["Urate"], "from": "umol/L", "to": "mg/dL", "factor": "0.016811"},
+  {"components": ["Bilirubin.total", "Bilirubin.direct", "Bilirubin.indirect"], "from": "umol/L", "to": "mg/dL", "factor": "0.05847"},
+  {"components": ["Iron"], "from": "umol/L", "to": "ug/dL", "factor": "5.584"},
+  {"components": ["Sodium", "Potassium", "Chloride", "Carbon dioxide", "Carbon dioxide, total"], "from": "mmol/L", "to": "meq/L", "factor": "1", "exact": true},
+  {"components": ["Hemoglobin", "Albumin", "Protein"], "from": "g/L", "to": "g/dL", "factor": "0.1", "exact": true}
+ ]
+}

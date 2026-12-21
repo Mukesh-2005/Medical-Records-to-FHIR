@@ -1,0 +1,196 @@
+{
+ "version": 1,
+ "status": "DATA PREP DONE 2026-11-27 (Tier1 44/46, Tier2 dropped)",
+ "written": "2026-11-24",
+ "families": [
+  {
+   "name": "heart_attack",
+   "tier": 1,
+   "quota": 12,
+   "in_hand": 8,
+   "pool": 39,
+   "per_round": [
+    4,
+    4,
+    4
+   ]
+  },
+  {
+   "name": "heart_failure",
+   "tier": 1,
+   "quota": 8,
+   "in_hand": 0,
+   "pool": 22,
+   "per_round": [
+    3,
+    3,
+    2
+   ]
+  },
+  {
+   "name": "injury",
+   "tier": 1,
+   "quota": 10,
+   "in_hand": 7,
+   "pool": 31,
+   "per_round": [
+    4,
+    3,
+    3
+   ],
+   "sub": {
+    "burn": 4,
+    "fracture": 3,
+    "neck_other": 3
+   }
+  },
+  {
+   "name": "colon_cancer",
+   "tier": 1,
+   "quota": 6,
+   "in_hand": 0,
+   "pool": 12,
+   "per_round": [
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "name": "lung_cancer",
+   "tier": 1,
+   "quota": 6,
+   "in_hand": 0,
+   "pool": 9,
+   "per_round": [
+    2,
+    2,
+    2
+   ],
+   "max_stays_per_patient": 2
+  },
+  {
+   "name": "heart_valve_disease",
+   "tier": 1,
+   "quota": 4,
+   "in_hand": 0,
+   "pool": 4,
+   "per_round": [
+    2,
+    1,
+    1
+   ],
+   "supporting": true
+  },
+  {
+   "name": "appendicitis",
+   "tier": 2,
+   "quota": 6,
+   "in_hand": 0,
+   "pool": 0,
+   "per_round": [
+    2,
+    2,
+    2
+   ],
+   "min_or_drop": 4
+  },
+  {
+   "name": "copd_chronic_lung",
+   "tier": 2,
+   "quota": 6,
+   "in_hand": 0,
+   "pool": 1,
+   "per_round": [
+    2,
+    2,
+    2
+   ],
+   "min_or_drop": 4
+  },
+  {
+   "name": "stroke_neuro",
+   "tier": 2,
+   "quota": 4,
+   "in_hand": 0,
+   "pool": 0,
+   "per_round": [
+    2,
+    1,
+    1
+   ],
+   "min_or_drop": 4,
+   "stretch": true
+  },
+  {
+   "name": "infection",
+   "tier": 2,
+   "quota": 4,
+   "in_hand": 0,
+   "pool": 0,
+   "per_round": [
+    2,
+    1,
+    1
+   ],
+   "min_or_drop": 4,
+   "stretch": true
+  }
+ ],
+ "totals": {
+  "tier1_minimum_viable": 46,
+  "target": 70,
+  "layouts": 3,
+  "patient_layout_sets": 210
+ },
+ "terminology_targets": {
+  "snomed_diagnoses_distinct": 150,
+  "snomed_procedures_distinct": 200,
+  "loinc_lab_tests_distinct": 100,
+  "loinc_vitals": 7,
+  "rxnorm_distinct": 150,
+  "ucum_units": 45,
+  "cvx": 16,
+  "icd10_cm": "optional derived crosswalk, not emitted by Synthea",
+  "cpt": "DROPPED (decision 2026-11-24): SNOMED CT is used for procedures",
+  "hand_verified_mappings_required_by_brief": 100,
+  "hand_verified_mappings_planned": 150,
+  "unit_conversion_cases_per_major_analyte": 10
+ },
+ "bundle_rules": {
+  "min_pages": 30,
+  "min_distinct_types": 4,
+  "target_types": 7,
+  "min_lab_reports": 3,
+  "target_lab_reports": 4,
+  "min_radiology_reports": 2,
+  "junk_share_pages": [
+   0.15,
+   0.25
+  ],
+  "min_planted_conflicts": 1,
+  "min_name_variants": 1,
+  "min_headerless_continuation_pages": 1,
+  "stress_bundles": {
+   "count": 3,
+   "pages": [
+    100,
+    200
+   ]
+  }
+ },
+ "entity_min_test_instances": 100,
+ "max_sparse_patient_share": 0.15,
+ "gates": [
+  "G1 family quotas",
+  "G2 stay quality",
+  "G3 code validity",
+  "G4 splits",
+  "G5 truth vs pdf >= 99.9%",
+  "G6 bundle rules",
+  "G7 entity counts",
+  "G8 terminology sample >= 100",
+  "G9 synthetic only",
+  "G10 human review"
+ ]
+}

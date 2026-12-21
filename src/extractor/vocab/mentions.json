@@ -1,0 +1,22 @@
+{
+ "source": "Written from general knowledge of clinical writing conventions and of the published NegEx/ConText trigger terms (negation, experiencer, history), and SNOMED CT semantic tags. Not taken from any packet.",
+ "semantic_tags": ["disorder", "finding", "procedure", "situation", "substance", "organism", "regime/therapy", "morphologic abnormality", "event", "observable entity", "product", "medicinal product", "medicinal product form"],
+ "cues": {
+  "allergy": ["allergic to", "allergy to", "allergies:", "allergy:", "hypersensitivity to", "hypersensitive to", "intolerance to", "intolerant of", "intolerant to", "reaction to", "anaphylaxis to"],
+  "condition": ["diagnosed with", "diagnosis of", "diagnosis", "diagnoses", "history of", "hx of", "h/o", "known case of", "suffers from", "admitted with", "admitted for", "treated for", "dx", "impression", "comorbidities", "problem"],
+  "procedure": ["underwent", "status post", "s/p", "performed", "procedure", "procedures", "surgery"],
+  "procedure_after": ["was performed", "performed", "was done", "was carried out"],
+  "immunisation": ["vaccinated", "vaccination", "immunized", "immunised", "immunization", "immunisation", "administered", "received", "booster", "dose given", "given"],
+  "use": ["taking", "takes", "take", "started", "start", "prescribed", "continue", "continues", "continued", "currently on", "maintained on", "treated with"],
+  "use_immediate": ["on"],
+  "use_after": ["daily", "prn", "as needed", "twice a day", "nightly", "weekly", "at bedtime"],
+  "stopped": ["stopped", "discontinued", "discontinue", "held", "holding", "ceased", "no longer taking", "d/c'd", "dc'd", "off"],
+  "negated": ["no", "not", "denies", "denied", "without", "negative for", "never", "no evidence of", "free of", "ruled out", "no history of", "no known"],
+  "negated_after": ["no", "none", "negative", "denied", "not present", "absent"],
+  "family": ["family history", "fhx", "mother", "father", "sister", "brother", "grandmother", "grandfather", "aunt", "uncle", "parent", "parents", "sibling", "siblings", "maternal", "paternal"],
+  "status": ["active", "inactive", "resolved", "chronic", "completed", "confirmed"],
+  "scope_end": ["but", "however", "although", "except", "apart from"]
+ },
+ "everyday_ingredients": ["water", "oxygen", "air", "alcohol", "sugar", "salt", "food", "milk", "honey", "coffee", "tea", "chocolate", "rice", "corn", "egg", "eggs"],
+ "not_a_name": ["disease", "disorder", "finding", "findings", "problem", "problems", "condition", "conditions", "complaint", "symptom", "symptoms", "lesion", "injury", "episode", "history", "allergy", "allergies", "allergic", "procedure", "procedures", "medication", "medications", "examination", "assessment", "review", "consultation", "follow up", "medical history", "family history", "social history", "past medical history", "physical examination", "no known allergies", "no known allergy", "no known drug allergies", "diagnosis", "immunization", "vaccination", "drug", "therapy", "treatment", "status", "report", "result", "test", "patient"]
+}

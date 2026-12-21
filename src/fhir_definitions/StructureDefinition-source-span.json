@@ -1,0 +1,196 @@
+{
+ "resourceType": "StructureDefinition",
+ "id": "source-span",
+ "url": "urn:frs:StructureDefinition:source-span",
+ "version": "1.0.0",
+ "name": "SourceSpan",
+ "title": "Where on its page a value was read",
+ "status": "active",
+ "description": "FHIR R4 has no element for a place inside the text of a page, nor for how sure a reader is.",
+ "fhirVersion": "4.0.1",
+ "kind": "complex-type",
+ "abstract": false,
+ "context": [
+  {
+   "type": "element",
+   "expression": "Provenance.entity"
+  }
+ ],
+ "type": "Extension",
+ "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+ "derivation": "constraint",
+ "differential": {
+  "element": [
+   {
+    "id": "Extension",
+    "path": "Extension",
+    "short": "Where on its page a value was read",
+    "definition": "FHIR R4 has no element for a place inside the text of a page, nor for how sure a reader is."
+   },
+   {
+    "id": "Extension.extension",
+    "path": "Extension.extension",
+    "slicing": {
+     "discriminator": [
+      {
+       "type": "value",
+       "path": "url"
+      }
+     ],
+     "rules": "closed"
+    },
+    "min": 1
+   },
+   {
+    "id": "Extension.extension:start",
+    "path": "Extension.extension",
+    "sliceName": "start",
+    "short": "first character of the words, counted in the text of the page",
+    "min": 1,
+    "max": "1"
+   },
+   {
+    "id": "Extension.extension:start.extension",
+    "path": "Extension.extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.extension:start.url",
+    "path": "Extension.extension.url",
+    "fixedUri": "start"
+   },
+   {
+    "id": "Extension.extension:start.value[x]",
+    "path": "Extension.extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "unsignedInt"
+     }
+    ]
+   },
+   {
+    "id": "Extension.extension:end",
+    "path": "Extension.extension",
+    "sliceName": "end",
+    "short": "one past the last character",
+    "min": 1,
+    "max": "1"
+   },
+   {
+    "id": "Extension.extension:end.extension",
+    "path": "Extension.extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.extension:end.url",
+    "path": "Extension.extension.url",
+    "fixedUri": "end"
+   },
+   {
+    "id": "Extension.extension:end.value[x]",
+    "path": "Extension.extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "unsignedInt"
+     }
+    ]
+   },
+   {
+    "id": "Extension.extension:quote",
+    "path": "Extension.extension",
+    "sliceName": "quote",
+    "short": "the words read",
+    "min": 1,
+    "max": "1"
+   },
+   {
+    "id": "Extension.extension:quote.extension",
+    "path": "Extension.extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.extension:quote.url",
+    "path": "Extension.extension.url",
+    "fixedUri": "quote"
+   },
+   {
+    "id": "Extension.extension:quote.value[x]",
+    "path": "Extension.extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "string"
+     }
+    ]
+   },
+   {
+    "id": "Extension.extension:text-source",
+    "path": "Extension.extension",
+    "sliceName": "text-source",
+    "short": "which text of the page the places count in: ocr or text_layer",
+    "min": 1,
+    "max": "1"
+   },
+   {
+    "id": "Extension.extension:text-source.extension",
+    "path": "Extension.extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.extension:text-source.url",
+    "path": "Extension.extension.url",
+    "fixedUri": "text-source"
+   },
+   {
+    "id": "Extension.extension:text-source.value[x]",
+    "path": "Extension.extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "code"
+     }
+    ]
+   },
+   {
+    "id": "Extension.extension:extraction-confidence",
+    "path": "Extension.extension",
+    "sliceName": "extraction-confidence",
+    "short": "how sure the reader is, 0 to 1",
+    "min": 1,
+    "max": "1"
+   },
+   {
+    "id": "Extension.extension:extraction-confidence.extension",
+    "path": "Extension.extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.extension:extraction-confidence.url",
+    "path": "Extension.extension.url",
+    "fixedUri": "extraction-confidence"
+   },
+   {
+    "id": "Extension.extension:extraction-confidence.value[x]",
+    "path": "Extension.extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "decimal"
+     }
+    ]
+   },
+   {
+    "id": "Extension.url",
+    "path": "Extension.url",
+    "fixedUri": "urn:frs:StructureDefinition:source-span"
+   },
+   {
+    "id": "Extension.value[x]",
+    "path": "Extension.value[x]",
+    "max": "0"
+   }
+  ]
+ }
+}

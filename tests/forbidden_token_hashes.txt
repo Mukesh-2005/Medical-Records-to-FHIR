@@ -1,0 +1,2 @@
+# Salted SHA-256 hashes of phrases that must not appear in this repository (see tests/test_forbidden_tokens.py).
+# Empty in the public release on purpose: the author checks the real names with a private plaintext scan before every release.

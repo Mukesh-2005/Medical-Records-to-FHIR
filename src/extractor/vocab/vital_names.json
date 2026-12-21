@@ -1,0 +1,16 @@
+{
+ "source": "The vital-sign names of the HL7 FHIR R4 Vital Signs profile (oxygen saturation, respiratory rate, heart rate, body temperature, blood pressure, body weight, body height, head circumference, body mass index) and their common short forms in clinical writing. Written from the published profile, not from any packet.",
+ "names": [
+  "body temperature", "temperature", "temp",
+  "heart rate", "pulse rate", "pulse",
+  "respiratory rate", "respiration rate", "respirations", "resp rate", "resp",
+  "oxygen saturation", "o2 saturation", "o2 sat", "spo2", "sao2", "pulse oximetry",
+  "blood pressure", "systolic blood pressure", "diastolic blood pressure", "systolic", "diastolic", "bp",
+  "body weight", "weight", "wt",
+  "body height", "height", "length", "stature",
+  "body mass index", "bmi", "head circumference"
+ ],
+ "blood_pressure_words": ["blood pressure", "bp", "systolic", "diastolic"],
+ "bare_dose_units": ["mg", "g", "ug", "ml", "iu", "u", "units", "unit", "ml", "l"],
+ "bare_time_units": ["s", "min", "h", "d", "a", "wk", "mo", "in", "m"]
+}

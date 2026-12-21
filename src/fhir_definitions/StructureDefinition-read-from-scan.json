@@ -1,0 +1,56 @@
+{
+ "resourceType": "StructureDefinition",
+ "id": "read-from-scan",
+ "url": "urn:frs:StructureDefinition:read-from-scan",
+ "version": "1.0.0",
+ "name": "ReadFromScan",
+ "title": "Read from a scanned page",
+ "status": "active",
+ "description": "The printed flag or reference range was read by OCR from a scan. The value is the OCR engine's own confidence, 0 to 100, in the least sure word it was read from. FHIR R4 has no element for this.",
+ "fhirVersion": "4.0.1",
+ "kind": "complex-type",
+ "abstract": false,
+ "context": [
+  {
+   "type": "element",
+   "expression": "Observation.interpretation"
+  },
+  {
+   "type": "element",
+   "expression": "Observation.referenceRange"
+  }
+ ],
+ "type": "Extension",
+ "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Extension",
+ "derivation": "constraint",
+ "differential": {
+  "element": [
+   {
+    "id": "Extension",
+    "path": "Extension",
+    "short": "Read from a scanned page",
+    "definition": "The printed flag or reference range was read by OCR from a scan."
+   },
+   {
+    "id": "Extension.extension",
+    "path": "Extension.extension",
+    "max": "0"
+   },
+   {
+    "id": "Extension.url",
+    "path": "Extension.url",
+    "fixedUri": "urn:frs:StructureDefinition:read-from-scan"
+   },
+   {
+    "id": "Extension.value[x]",
+    "path": "Extension.value[x]",
+    "min": 1,
+    "type": [
+     {
+      "code": "decimal"
+     }
+    ]
+   }
+  ]
+ }
+}
