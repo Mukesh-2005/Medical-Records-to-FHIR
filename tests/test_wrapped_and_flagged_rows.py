@@ -60,7 +60,8 @@ def test_without_borders_only_a_clearly_closer_line_is_joined():
     assert even[0][:2] == ('Zedium', ['name_maybe_cut'])
 
 
-def test_an_uncertain_name_is_never_accepted():
+def test_an_uncertain_name_is_never_accepted(monkeypatch):
+    monkeypatch.setenv('CHANGE7_SCAN', '0')      # this test is about another reason; a scanned lab is otherwise never accepted (test_scanned_labs.py)
     from records import Fact
     mk = lambda marks, method: Fact(fact_id='1', kind='lab', packet_id='p', doc_id='D1', page=1, span_start=0, span_end=3, source_text='abc', value={}, marks=marks,
                                     extraction_method='row', extraction_confidence=0.9, mapping_method=method, mapping_confidence=0.95 if method == 'official_name' else 0.0,

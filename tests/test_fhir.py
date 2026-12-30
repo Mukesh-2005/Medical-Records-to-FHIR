@@ -53,7 +53,7 @@ def test_accepted_and_waiting_facts_go_to_different_bundles_and_others_to_none()
     assert not resources(bundle, 'Condition') and len(resources(waiting, 'Condition')) == 1
     condition = resources(waiting, 'Condition')[0]
     assert condition['verificationStatus']['coding'][0]['code'] == 'unconfirmed' and 'clinicalStatus' not in condition
-    assert any(t['code'] == 'patient-identity-not-checked' for t in bundle['meta']['tag'])
+    assert not any(t['code'] == 'patient-identity-not-checked' for t in bundle['meta']['tag'])        # the old, out-of-date note is gone
     assert any(t['code'] == 'condition' for t in bundle['meta']['tag'])                  # a missing kind is named, not silent
 
 
@@ -162,3 +162,18 @@ def test_every_extension_used_has_a_definition_the_validator_loads():
 
     walk(list(build([lab(1, value=value, code="1-1", method="official_name")])))
     assert used == defined and len(defined) == 4
+
+
+def test_a_blood_pressure_with_one_number_is_written_without_the_code_of_the_pair():
+    """The pair's code (85354-9) demands a systolic and a diastolic part: with one number the official validator gives 4 errors (FAILURES I191)."""
+    value = dict(name='Blood pressure', value='128', unit='mmHg', unit_ucum='mm[Hg]', comparator='')
+    for kind, method in (('vital', 'vital_profile'), ('lab', 'official_name')):
+        for status in ('accepted', 'review'):
+            bundle, waiting = build([fact(1, kind, status=status, code='85354-9', method=method, date='2026-01-05', value=value)])
+            (one,) = resources(waiting, 'Observation')                       # it always waits for a person
+            assert not resources(bundle, 'Observation')
+            assert one['code'] == dict(text='Blood pressure') and 'category' not in one and one['valueQuantity']['value'] == Decimal('128')
+    pair = [fact(n, 'vital', code=code, method='vital_profile', date='2026-01-05', value=dict(value, name=name, value=number), span_start=5, span_end=9)
+            for n, code, name, number in ((1, '8480-6', 'Systolic blood pressure', '128'), (2, '8462-4', 'Diastolic blood pressure', '82'))]
+    (whole,) = resources(build(pair)[0], 'Observation')                      # a real pair is written as before
+    assert whole['code']['coding'][0]['code'] == '85354-9' and len(whole['component']) == 2

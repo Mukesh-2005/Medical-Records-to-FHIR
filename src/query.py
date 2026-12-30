@@ -11,6 +11,7 @@ import pathlib
 import sqlite3
 import sys
 
+import identity
 import s6_store
 
 # query -> (the kind of fact it lists, what a reader must know before trusting it)
@@ -22,7 +23,7 @@ ABOUT = {
     'review_queue': (None, 'What a person still has to check, the least certain first.'),
     'page_facts': (None, 'Everything read from one page, in reading order.'),
 }
-ALWAYS = "Patient identity is not checked: a row can come from another person's page."
+ALWAYS = identity.LIMIT_SHORT
 CUT = 38
 
 

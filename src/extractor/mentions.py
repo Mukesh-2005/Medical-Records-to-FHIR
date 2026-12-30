@@ -2,7 +2,8 @@
 
 A mention needs two things, and both hold at any hospital:
   1. the printed words are a name in a standard vocabulary (the Athena lists: SNOMED condition / procedure / substance, CVX vaccine, RxNorm
-     ingredient; built outside the repo by tools/build_name_lists.py). Longest match wins;
+     ingredient; built outside the repo by tools/build_name_lists.py: SNOMED conditions and procedures are chosen by SNOMED's own class, not by OMOP's domain).
+     Longest match wins;
   2. a place or a wording that says it is a record of this patient: a clinical cue in the same sentence, a "Label: value" line, a list line with a
      date or status, or a block heading of the matching section (extractor/blocks.py).
 A printed SNOMED tag such as "(disorder)" never creates a fact and is never needed: it only adds a little confidence (owner, 2026-12-12), too
@@ -17,6 +18,7 @@ import paths
 from extractor import blocks as B
 from extractor import context_cues
 from extractor import medicines
+from extractor import switches
 from extractor.rows import find_dates
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,6 +28,7 @@ DEFAULT_LISTS = os.environ.get('NAME_LISTS', os.path.join(paths.get('athena_tabl
 MAX_NAME_TOKENS = 16
 NEAR_WORDS = 6                          # negation, stop and allergy cues reach this many words ahead of the name
 TAIL_WORDS = 4                          # a list line: at most this many words follow the name (dates and statuses not counted)
+R2_MIN_LETTERS = 5                      # R2: a one-word condition entry (an item line with a date AND a status word) needs a name of at least this many letters
 
 
 def _alt(words):
@@ -100,6 +103,16 @@ def _cells(line, offset, breaks):
         if line[at:c].strip(' |\t'):
             yield offset + at, offset + c
         at = c
+
+
+def _date_of(dates, offset, start, kind):
+    """The date of a mention: the first date of its line; D3 (conditions and allergies, a line with several dates): the last date that ends before the name, else the first.
+    `dates`: find_dates of the line (offsets in the line); `offset`: where the line starts in the page; `start`: the name's page offset."""
+    if len(dates) > 1 and kind in ('condition', 'allergy') and switches.on('d3'):
+        before = [d for d, _, end in dates if offset + end <= start]
+        if before:
+            return before[-1]
+    return dates[0][0] if dates else None
 
 
 def _same_phrase(gap):
@@ -215,6 +228,9 @@ def find(text, names, blocks, breaks=(), taken=()):
     offset = 0
     for line in text.split('\n'):
         line_end = offset + len(line)
+        if switches.on('f1b') and B.looks_like_heading(line) and line.rstrip().endswith(':'):       # F1b: a heading phrase with nothing after its colon holds no entry
+            offset = line_end + 1
+            continue
         dates = find_dates(line)
         dated = bool(dates) or bool(ANY_DATE.search(line))
         for a, b in _cells(line, offset, breaks):
@@ -292,6 +308,8 @@ def find(text, names, blocks, breaks=(), taken=()):
                             kind, evidence = 'condition', 'heading'
                         elif item and not single and (dated or status):
                             kind, evidence, confidence = 'condition', 'line with date or status', WEAK
+                        elif switches.on('r2') and item and single and dated and status and len(key) >= R2_MIN_LETTERS:       # R2 (Phase 4 item 1, change 2)
+                            kind, evidence, confidence = 'condition', 'one-word entry with date and status', WEAK
 
                 if not kind and 'ingredient' in lists and key not in NOT_A_DRUG and len(key) >= 4:
                     stopped = bool(CUE['stopped'].search(near)) or bool(CUE['stopped'].search(' '.join(after.split()[:4])))
@@ -313,9 +331,11 @@ def find(text, names, blocks, breaks=(), taken=()):
                 if where in CLINICAL_BLOCKS and where != EXPECTED[kind] and where != 'family':
                     marks = marks + ['section_conflict']
                     confidence -= 0.10
+                if kind == 'condition' and 'condition_observation' in lists:     # Phase 4 item 1 (A2): a name that only a Clinical Finding filed under Observation holds
+                    marks = marks + ['observation_finding']
                 if c['tagged']:
                     confidence += TAG_BONUS
-                specs.append(dict(kind=kind, start=c['start'], end=c['end'], name=text[c['start']:c['name_end']], date=dates[0][0] if dates else None,
+                specs.append(dict(kind=kind, start=c['start'], end=c['end'], name=text[c['start']:c['name_end']], date=_date_of(dates, offset, c['start'], kind),
                                   context=context, evidence=evidence, confidence=round(confidence, 2), marks=marks, tagged=c['tagged']))
         offset = line_end + 1
     return specs, unclassified, flags

@@ -85,8 +85,22 @@ def extract_pages(pdf_path, tag, save_images=False):
 
 
 # ------------------------------------------------------------------ step 1: blank pages
-def detect_blank(rec):
+def packet_chrome(recs):
+    """T1 (Phase 4 item 2, CHANGE6_T1): the lines this packet prints on at least 80% of its pages (a running header or footer; needs 5 pages), or none when the switch is off."""
+    sys.path.insert(0, os.path.join(ROOT, 'src'))
+    from extractor import switches
+    if not switches.on('t1'):
+        return set()
+    import identity
+    return identity.chrome_lines([r['text'] for r in recs])
+
+
+def detect_blank(rec, chrome=()):
     net = LEFT_BLANK_PHRASE.sub('', rec['text']).strip() if rec['text_source'] in ('text_layer', 'ocr') else None
+    if net is not None and chrome:                  # T1: the text of the repeated lines is not the page's own text; the image test is untouched
+        sys.path.insert(0, os.path.join(ROOT, 'src'))
+        import identity
+        net = identity.strip_chrome(net, chrome).strip()
     by_image = rec['inked_block_ratio'] < BLANK_INKED_BLOCKS
     by_text = None if net is None else (len(net) < 10 or (rec.get('ocr_mean_conf') is not None and rec['ocr_mean_conf'] < OCR_NOISE_CONF))
     # conservative: never throw content away. Blank only if the image says so AND (no text layer, or the text agrees).

@@ -15,8 +15,11 @@ Coding.version; review status and reasons are tags. Four things have no standard
 src/fhir_definitions: the place of the words on the page, how a code was found, a value converted into another unit, and a flag or range
 read from a scan (with the OCR confidence).
 
-The Patient is left blank: there is no identity check yet (Phase 3), so another person's pages are filed under this Patient too, and
-both bundles say so. No visit is read from any document, so the one Encounter is a placeholder, marked as such; nothing links to it.
+The Patient holds the packet's number and, only where the identity check confirmed them (identity.patient_details: printed on a page that agrees with the
+packet's patient, disputed on no page), a name, a birth date and a gender; a disputed value is never written. Both bundles say how far the identity check reached
+(tag `urn:frs:identity-check`: which reference it used and how many pages and documents it could and could not check) and, always, what it cannot do
+(tag `urn:frs:identity-limit`): a page or document that prints no patient identity is not checked against this patient (docs/POLICY.md, section 7).
+No visit is read from any document, so the one Encounter is a placeholder, marked as such; nothing links to it.
 
 Signals used, none tied to one hospital: a fact's own kind, context, status and code; the predicted document type decides which
 documents get a report; a blood pressure is written as two values, so a systolic and a diastolic one are one reading when they were
@@ -28,15 +31,18 @@ import json
 import re
 import uuid
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
-from policy import MERGED_UNDATED
-from s7_review import MIN_MAPPING_CONFIDENCE, UNTRACEABLE, suggestion_only
+import identity
+from extractor import switches
+from policy import MERGED_UNDATED, read_date
+from s7_review import LLM_METHOD, MIN_MAPPING_CONFIDENCE, UNTRACEABLE, suggestion_only
 
 PACKET_SYSTEM = 'urn:frs:packet-id'
 EXT = 'urn:frs:StructureDefinition:'
 FACT_ID = 'urn:frs:fact-id'
 HALVES = {'8480-6': 'systolic', '8462-4': 'diastolic'}
+PANELS = {'85354-9'}                                                       # a code that stands for a pair of numbers: one number alone cannot carry it
 UCUM = 'http://unitsofmeasure.org'
 LOINC = 'http://loinc.org'
 SYSTEMS = {'SNOMED': 'http://snomed.info/sct', 'LOINC': LOINC, 'RxNorm': 'http://www.nlm.nih.gov/research/umls/rxnorm',
@@ -97,6 +103,23 @@ def _measured(f):
     return out
 
 
+def _has_number(f):
+    try:
+        return Decimal(str(f.value.get('value'))).is_finite()
+    except InvalidOperation:
+        return False
+
+
+def _result(r, f):
+    """The printed result: a number with its unit, else the printed words ("positive"), else said to be missing."""
+    if _has_number(f):
+        r['valueQuantity'] = _measured(f)
+    elif f.value.get('value'):
+        r['valueString'] = ' '.join(str(x) for x in (f.value['value'], f.value.get('unit')) if x)
+    else:
+        r['dataAbsentReason'] = _coded(HL7 + 'data-absent-reason', 'unknown')
+
+
 def _dated(resource, field, f):
     if f.date:
         resource[field] = f.date
@@ -130,7 +153,7 @@ def _observation(f, accepted):
     r = dict(resourceType='Observation', status=_status(accepted),
              category=[_coded(HL7 + 'observation-category', 'vital-signs' if vital else 'laboratory')], code=_concept(f))
     _dated(r, 'effectiveDateTime', f)
-    r['valueQuantity'] = _measured(f)
+    _result(r, f)
     _printed_flag_and_range(f, r)
     new = f.value.get('converted')
     if new:
@@ -145,7 +168,7 @@ def _plain_observation(f, accepted):
     """A vital sign that cannot meet its profile: the printed name and value, without a code or a category."""
     r = dict(resourceType='Observation', status=_status(accepted), code=dict(text=f.value.get('name') or f.source_text))
     _dated(r, 'effectiveDateTime', f)
-    r['valueQuantity'] = _measured(f)
+    _result(r, f)
     return r
 
 
@@ -229,7 +252,9 @@ def _groups(facts):
             continue
         if f.fact_id in partner:
             out.append(('pressure', [f, partner[f.fact_id]]))
-        elif f.kind == 'vital' and (not f.date or _half(f) or not f.value.get('unit')):          # no unit: the vital-signs profiles want one
+        elif f.kind in ('lab', 'vital') and f.code in PANELS and 'coding' in _concept(f):          # "blood pressure" with a single number
+            out.append(('plain', [f]))
+        elif f.kind == 'vital' and (not f.date or _half(f) or not f.value.get('unit') or not _has_number(f)):          # no unit: the vital-signs profiles want one
             out.append(('plain', [f]))
         else:
             out.append(('usual', [f]))
@@ -251,24 +276,23 @@ def _pdf(pages, title):
     return dict(attachment=dict(contentType='application/pdf', url=f'packet.pdf#page={pages[0]}', title=title))
 
 
-def _build(packet_id, documents, groups, accepted, waiting, left_out, agent, recorded, members, conflicts, everything):
+def _build(packet_id, documents, groups, accepted, waiting, left_out, agent, recorded, members, conflicts, everything, covered, details):
     bundle_name = 'accepted' if accepted else 'review'
     entries, proofs, seen = [], [], set()
 
-    def add(url, resource, activity, sources=()):
-        """A resource and its Provenance. activity: how it came to be; sources: Provenance.entity entries."""
-        entries.append(dict(fullUrl=url, resource=dict(resourceType=resource.pop('resourceType'), id=url[9:], **resource)))
+    def add(url, resource, activity, sources=(), first=False, readers=()):
+        """A resource and its Provenance. activity: how it came to be; sources: Provenance.entity entries; readers: other agents (a language model). first: put it before everything else."""
+        entry = dict(fullUrl=url, resource=dict(resourceType=resource.pop('resourceType'), id=url[9:], **resource))
+        entries.insert(0, entry) if first else entries.append(entry)
         proof_url = _urn(packet_id, f'provenance:{bundle_name}:{url}')
         proof = dict(resourceType='Provenance', id=proof_url[9:], target=[dict(reference=url)], recorded=recorded,
-                     activity=dict(text=activity), agent=[dict(who=dict(display=agent))])
+                     activity=dict(text=activity), agent=[dict(who=dict(display=a)) for a in (agent, *readers)])
         if sources:
             proof['entity'] = list(sources)
-        proofs.append(dict(fullUrl=proof_url, resource=proof))
+        (proofs.insert(0, dict(fullUrl=proof_url, resource=proof)) if first else proofs.append(dict(fullUrl=proof_url, resource=proof)))
 
     source = lambda ref: dict(role='source', what=dict(reference=ref))
     patient = _urn(packet_id, 'patient')
-    add(patient, dict(resourceType='Patient', identifier=[dict(system=PACKET_SYSTEM, value=packet_id)]),
-        'not read from a page: the identity of the patient is not checked')
 
     docs = {}
     for d in documents:
@@ -289,6 +313,27 @@ def _build(packet_id, documents, groups, accepted, waiting, left_out, agent, rec
                 'one page of a document', sources=[source(docs[doc_id])])
         return url
 
+    # The Patient (Phase 3 item 1): the packet number, and a name, birth date and gender only where identity.patient_details confirmed them. Both bundles hold the same one.
+    details = details or {}
+    doc_of_page = {p: d['doc_id'] for d in documents for p in d['pages']}
+    resource = dict(resourceType='Patient', identifier=[dict(system=PACKET_SYSTEM, value=packet_id)])
+    read_from = set()
+    if details.get('name'):
+        n = details['name']
+        resource['name'] = [dict(text=n['text'], **({'family': n['family'], 'given': n['given']} if n.get('family') else {}))]
+        read_from |= set(n['pages'])
+    if details.get('birth_date'):
+        resource['birthDate'] = details['birth_date']['value']
+        read_from |= set(details['birth_date']['pages'])
+    if details.get('gender'):
+        resource['gender'] = details['gender']['value']
+        read_from |= set(details['gender']['pages'])
+    read_from = sorted(p for p in read_from if p in doc_of_page)
+    add(patient, resource,
+        ('read from a page: the fields printed on pages that agree with the packet\'s identity, and on no page that disagrees' if read_from
+         else 'a placeholder: no name, birth date or gender was confirmed for this patient (the Patient holds only the packet number)'),
+        sources=[source(page_of(p, doc_of_page[p])) for p in read_from], first=True)
+
     if accepted:
         add(_urn(packet_id, 'encounter'),
             dict(resourceType='Encounter', meta=dict(tag=[dict(system='urn:frs:origin', code='placeholder', display='no visit was read from the documents')]),
@@ -305,6 +350,30 @@ def _build(packet_id, documents, groups, accepted, waiting, left_out, agent, rec
         mentions = [m for x in group for m in members[x.fact_id]]         # every mention of a merged record
         r['identifier'] = [dict(system=FACT_ID, value=x.fact_id) for x in mentions]
         r['meta'] = _tags(accepted, group if accepted else mentions)      # an accepted record is tagged by the members that stand for it
+        if r['resourceType'] == 'Condition':                              # Phase 3 item 2: a status the page printed for the mention (never a heading, never "since")
+            said_status = next((x.value['status'] for x in mentions if x.value.get('status')), None)
+            said_onset = next((x.value['onset'] for x in mentions if x.value.get('onset')), None)
+            if said_status:
+                r['clinicalStatus'] = _coded(HL7 + 'condition-clinical', said_status)
+            if said_onset:
+                r['onsetDateTime'] = said_onset                           # a partial date: the year
+            if how == 'past':
+                r['meta']['tag'].append(dict(system='urn:frs:condition-note', code='past-mention',
+                                             display='a history-of mention: the page says it happened before, not whether it is still a problem'))
+        if f.kind == 'allergy' and switches.on('m1') and len(mentions) > 1:                         # M1: a merged allergy keeps every reaction and severity and has one date or none
+            said = {}
+            for x in mentions:
+                reaction, severity = x.value.get('reaction'), x.value.get('severity')
+                if reaction or severity:
+                    said.setdefault(reaction or 'not stated', set()).add(severity)
+            reactions = [dict(manifestation=[dict(text=name)], **({'severity': day} if day else {})) for name, severities in said.items() for day in (sorted(v for v in severities if v) or [None])]
+            if reactions:
+                r['reaction'] = reactions
+            days = {read_date(x) for x in mentions} - {None}
+            if len(days) == 1:
+                r['recordedDate'] = next(iter(days))
+            else:
+                r.pop('recordedDate', None)
         if any(MERGED_UNDATED in x.marks for x in mentions):
             r['meta']['tag'].append(dict(system='urn:frs:merge', code='merged-undated', display='joined without a date: two episodes may be one record'))
         r['patient' if r['resourceType'] in PATIENT_FIELD else 'subject'] = dict(reference=patient)
@@ -313,7 +382,8 @@ def _build(packet_id, documents, groups, accepted, waiting, left_out, agent, rec
             if f.kind == 'lab' and url not in results[x.doc_id]:
                 results[x.doc_id].append(url)
         entities = [dict(extension=[_span(x)], **source(page_of(x.page, x.doc_id))) for x in mentions]          # in the order of the identifiers
-        add(url, r, 'read from a page: ' + '; '.join(dict.fromkeys(x.extraction_method for x in mentions)), sources=entities)
+        add(url, r, 'read from a page: ' + '; '.join(dict.fromkeys(x.extraction_method for x in mentions)), sources=entities,
+            readers=dict.fromkeys('language model ' + x.extraction_method[len(LLM_METHOD):].strip() for x in mentions if x.extraction_method.startswith(LLM_METHOD)))
 
     # A lab or radiology document gets a report: here when it has a result of this bundle; with none anywhere, in the review bundle.
     for d in documents:
@@ -332,7 +402,7 @@ def _build(packet_id, documents, groups, accepted, waiting, left_out, agent, rec
         for c in conflicts:
             sides = [everything[i] for i in c['facts']]
             pages = [page_of(p, d) for p, d in sorted({(x.page, x.doc_id) for x in sides} | {(p, doc_of[p]) for p in c['pages'] if p in doc_of})]
-            implicated = [patient] if c['type'] == 'birth date' else list(dict.fromkeys(record_of[i] for i in c['facts'] if i in record_of))
+            implicated = [patient] if c['type'] in ('birth date', 'sex') else list(dict.fromkeys(record_of[i] for i in c['facts'] if i in record_of))
             said = '; '.join(f'{s["value"]} (pages {_pages(s["pages"])})' for s in c['sides'])
             r = dict(resourceType='DetectedIssue', identifier=[dict(system=PACKET_SYSTEM, value=f'{packet_id}/{c["id"]}')], status='preliminary',
                      code=dict(text=f'two records disagree: {c["type"]}'), patient=dict(reference=patient), detail=f'{c["about"]}: {said}',
@@ -341,7 +411,8 @@ def _build(packet_id, documents, groups, accepted, waiting, left_out, agent, rec
                 r['implicated'] = [dict(reference=url) for url in implicated]
             add(_urn(packet_id, f'conflict:{c["id"]}'), r, 'found by comparing the records of this packet', sources=[source(url) for url in pages])
 
-    tags = [dict(system='urn:frs:bundle-note', code='patient-identity-not-checked')]
+    tags = [dict(system='urn:frs:identity-check', code=covered['check'], display=identity.check_text(covered)),
+            dict(system='urn:frs:identity-limit', code='no-identity-no-check', display=identity.limit_text(covered))]
     if accepted:
         if conflicts:
             tags.append(dict(system='urn:frs:waiting-for-review', code='conflict', display=f'{len(conflicts)} conflicts are waiting for review'))
@@ -378,8 +449,9 @@ def _set_targets(packet_id, facts, known, yes, no, members):
                 f.fhir_target = f'{name}: {element} (resource {resource})'
 
 
-def run(packet_id, documents, facts, code='', recorded=None, conflicts=()):
-    """(bundle of accepted facts, bundle of the facts waiting for review). conflicts: what policy.run found."""
+def run(packet_id, documents, facts, code='', recorded=None, conflicts=(), who=None):
+    """(bundle of accepted facts, bundle of the facts waiting for review). conflicts: what policy.run found. who: what the identity check found
+    (identity.analyse / apply), or None when it did not run: both bundles say how far it reached and what it cannot do."""
     recorded = recorded or datetime.now(timezone.utc).isoformat(timespec='seconds')
     agent = f'record pipeline, code {code or "not recorded"}'
     known = {d['doc_id'] for d in documents}
@@ -389,14 +461,18 @@ def run(packet_id, documents, facts, code='', recorded=None, conflicts=()):
     for f in said:
         key = f.merge_id or f.fact_id
         members[key].insert(0 if f.fact_id == key else len(members[key]), f)
-    groups = _groups([f for f in said if not f.merge_id or f.merge_id == f.fact_id])
-    firm = lambda how, group: how != 'plain' and group[0].status == 'accepted'       # a plain vital sign always waits for a person
+    past = [f for f in usable if f.kind == 'condition' and f.context == 'historical']          # Phase 3 item 2: a history-of condition is written to the review bundle only
+    for f in past:
+        key = f.merge_id or f.fact_id
+        members[key].insert(0 if f.fact_id == key else len(members[key]), f)
+    groups = _groups([f for f in said if not f.merge_id or f.merge_id == f.fact_id]) + [('past', [f]) for f in past if not f.merge_id or f.merge_id == f.fact_id]
+    firm = lambda how, group: how not in ('plain', 'past') and group[0].status == 'accepted'       # a plain vital sign always waits for a person; a past mention never counts as accepted
     yes = [(how, g) for how, g in groups if firm(how, g)]
     no = [(how, g) for how, g in groups if not firm(how, g)]
     waiting = dict(kinds=collections.Counter(x.kind for _, g in no for f in g for x in members[f.fact_id]),
                    reported={x.doc_id for _, g in yes for f in g if f.kind == 'lab' for x in members[f.fact_id]})
-    left_out = len(usable) - len(said)
+    left_out = len(usable) - len(said) - len(past)
     _set_targets(packet_id, facts, known, yes, no, members)
-    shared = (members, list(conflicts), {f.fact_id: f for f in facts})
+    shared = (members, list(conflicts), {f.fact_id: f for f in facts}, identity.summary(who), (who or {}).get('details'))
     return (_build(packet_id, documents, yes, True, waiting, left_out, agent, recorded, *shared),
             _build(packet_id, documents, no, False, waiting, left_out, agent, recorded, *shared))

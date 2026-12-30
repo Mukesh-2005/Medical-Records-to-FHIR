@@ -8,6 +8,8 @@ Signals (general conventions of how a clinical page prints its patient, not a la
     label or a number follows it;
   - a value printed BEFORE its label, as captioned form boxes do ("1970-01-31 [2] Birth date"): only when the label has no value after it, the
     whole start of the line is that one name, date or ID, and a short field code stands between them or the label ends the line.
+  A name may carry middle initials, the form "LAST, FIRST", accents, hyphens, apostrophes and particles ("van der", "de la"), or begin with an
+  initial ("R. Keller"); it ends where the next label of the line begins ("Patient: Ann Lee Accession No.: 55" is Ann Lee) (item 3).
   Free text is never read for a name (a relative named in a history is not the patient), a bare "Name" label is not used.
 The packet's reference identity is the running header's identity when a line repeated on at least 80% of the pages names one, else the identity
 printed on most pages (at least 60% of the pages that print one). Chrome lines (repeated on at least 80% of the pages) are removed from every
@@ -60,6 +62,28 @@ NOT_NAME = {'form', 'consent', 'record', 'summary', 'report', 'services', 'servi
             'dob', 'mrn', 'registry', 'holder', 'subject', 'number', 'no', 'id', 'birth', 'age', 'sex', 'address', 'phone', 'insurance', 'plan', 'visit', 'page', 'sheet',
             'example', 'sample', 'test', 'results', 'result', 'order', 'orders', 'care', 'sources', 'routing', 'contact', 'return', 'clinical', 'context'}
 TITLES = {'mr', 'mrs', 'ms', 'miss', 'dr', 'prof', 'jr', 'sr', 'ii', 'iii', 'iv'}
+
+# Phase 3 item 3. Two changes to how a name is read, each switchable ONLY so that tools/ood/name_line_counts.py can report them one at a time (both are on):
+BOUNDARY = True      # a name ends at the next label of the line ("Ann Lee Accession No.: 55", "Ann Lee | DOB: ..."), and label words never join a name
+SHAPES = True        # a name may have initials, "LAST, FIRST", accents, apostrophes and particles; a title or a diagnosis phrase is never a patient
+LABEL_WORDS = {'admitted', 'admission', 'accession', 'specimen', 'encounter', 'gender', 'collected', 'reported', 'received', 'printed', 'attending',
+               'physician', 'provider', 'lab'}
+EXTRA_NOT_NAME = {'hypertension', 'essential', 'final', 'preliminary', 'amended', 'primary', 'secondary', 'diagnosis', 'diagnoses', 'attached', 'signed',
+                  'redacted', 'agree', 'unspecified', 'chronic', 'acute', 'disease', 'disorder', 'syndrome', 'status', 'type', 'lab'}
+PARTICLES = {'van', 'von', 'der', 'den', 'de', 'del', 'della', 'di', 'da', 'dos', 'das', 'du', 'la', 'le', 'el', 'al', 'bin', 'ibn', 'ter', 'ten', 'op', 'het', 'st'}
+LABEL_TRIM = {'order', 'lab', 'accession', 'visit', 'date', 'admission', 'record', 'patient', 'medical', 'specimen', 'encounter', 'no', 'number', 'of', 'the', 'id'}
+LABEL_SUFFIX = {'no', 'no.', 'number', 'nr', 'nr.', '#', 'id', 'date', 'time'}
+# I138: a number label ("Policy No:", "Claim Number:", "Group No.:") is always qualified by the word before it, whatever that word is; a person's last name is not
+# followed by a bare "No:". The word before it therefore belongs to the label, not to the name. ("ID", "Date", "Time" can stand alone after a name: "Ann Lee ID: 5".)
+NUMBER_SUFFIX = {'no', 'no.', 'number', 'nr', 'nr.'}
+LABEL_BEFORE_SUFFIX = {'order', 'lab', 'accession', 'visit', 'date', 'admission', 'record', 'patient', 'medical', 'specimen', 'encounter'}
+UP = 'A-Z\u00c0-\u00d6\u00d8-\u00de\u0100-\u017f'
+WORD = re.compile(rf"[{UP}](?:[^\W\d_]|['\u2019\-\.]){{1,}}")
+INITIAL = re.compile(rf"[{UP}]\.?")
+
+
+def _stop_words():
+    return NOT_NAME | (LABEL_WORDS if BOUNDARY else set()) | (EXTRA_NOT_NAME if SHAPES else set())
 
 
 def _fold(s):
@@ -124,14 +148,49 @@ def _norm_id(raw):
     return ('uuid' if len(s) == 32 else 'num' if s.isdigit() else 'alnum'), s
 
 
+def _name_key_wide(raw):
+    """name_key with the wider shapes (item 3): one-letter initials ("R. Keller" needs the dot; a middle initial may lack it), particles written in lower case
+    ("van der"), accents and apostrophes folded, "LAST, FIRST M." and "Last, F." Tokens used for comparing leave out initials and particles."""
+    raw = re.sub(r'\[[^\]]*\]', ' ', raw).replace('\u2019', "'")
+
+    def toks(part):
+        out = []
+        for t in part.split():
+            dot, f = t.endswith('.'), re.sub(r"[^a-z'\-]", '', _fold(t))
+            if f and f not in TITLES:
+                out.append((f, dot, t != t.lower() or f not in PARTICLES))          # (folded, had a dot, is a name word and not a lower-case particle)
+        return out
+    if ',' in raw:
+        left, _, right = raw.partition(',')
+        left, right = toks(left), toks(right)
+        left_words = [t for t in left if t[2]]
+        if not left_words or not right:
+            return None
+        first, last, every = right[0], left_words[-1], left + right
+    else:
+        every = toks(raw)
+        words = [t for t in every if t[2]]
+        if len(words) < 2:
+            return None
+        first, last = words[0], words[-1]
+    stop = _stop_words()
+    if any(f in stop for f, _, _ in every):
+        return None
+    if len(last[0]) < 2 or (len(first[0]) < 2 and not first[1]):
+        return None
+    return first[0], last[0], tuple(f for f, _, _ in every if len(f) >= 2 and f not in PARTICLES)
+
+
 def name_key(raw):
     """(first, last, all tokens) from 'First Middle Last' or 'Last, First Middle'; None when it does not look like a person's name."""
+    if SHAPES:
+        return _name_key_wide(raw)
     raw = re.sub(r'\[[^\]]*\]', ' ', raw)
     comma = ',' in raw
     toks = [t for t in re.split(r'[\s,]+', raw.strip()) if t]
     toks = [re.sub(r"[^A-Za-z'\-]", '', _fold(t)) for t in toks]
     toks = [t for t in toks if t and t not in TITLES]
-    if len(toks) < 2 or any(len(t) < 2 for t in toks[:2]) or any(t in NOT_NAME for t in toks):
+    if len(toks) < 2 or any(len(t) < 2 for t in toks[:2]) or any(t in _stop_words() for t in toks):
         return None
     if comma:
         last, first = toks[0], toks[1]
@@ -169,24 +228,111 @@ def _aligned_birth(label_line, value_line):
     return found[0][1] if found else None
 
 
-def _name_after(text, weak, whole_line=False):
-    """The person's name that starts `text` (capitalised words up to the first word that is not part of a name), or None.
-    weak=True (a label such as "Subject"): the name must be followed by nothing, an ID or birth label, or a number, else it is not read.
-    whole_line=True: the name must be the whole line."""
+class Unsure(str):
+    """A printed name whose last word may be the first word of a label (I140): see _cut_at_next_label_ex. Behaves as the text; only Fix 2 looks at the flag."""
+    unsure = True
+
+
+KNOWN_LABEL_WORDS = {'mrn', 'dob', 'born', 'birthday', 'id', 'age', 'sex', 'gender', 'ssn'} | LABEL_WORDS      # one-word labels the identity reader itself knows
+
+
+def _cut_at_next_label(text):
+    return _cut_at_next_label_ex(text)[0]
+
+
+def _cut_at_next_label_ex(text):
+    """The part of a value that comes before the next label of the line: at a bar or a tab, or at a word group that ends in a colon ("Ann Lee Accession No.: 55" ->
+    "Ann Lee"; "Ann Lee Order #: 5" -> "Ann Lee"). The label is the one word before the colon, plus one before it when the word is a suffix ("No.", "#", "ID", "Date")
+    after a label word ("Accession", "Lab", "Visit"). Words such as "Date of" that are left over are dropped. Nothing is cut when the colon comes after one word."""
+    head = re.split(r'\s*[|\u2022\u00a6]\s*|\t', text.strip(), maxsplit=1)[0]
+    pos = head.find(':')
+    if pos < 0:
+        return head, True
+    words = head[:pos].replace('#', ' # ').split()
+    if len(words) < 2:
+        return head, True
+    n = 1
+    if words[-1].lower() in LABEL_SUFFIX and len(words) >= 3 and (words[-1] == '#' or words[-2].lower() in LABEL_BEFORE_SUFFIX or words[-1].lower() in NUMBER_SUFFIX):
+        n = 2
+    kept = words[:-n]
+    trimmed = False
+    while kept and kept[-1].lower().strip('.,') in LABEL_TRIM:
+        kept.pop()
+        trimmed = True
+    # I140: the label is sure when it was told by a number word, by a label word the reader knows, or by trimming; otherwise one word of it was guessed, and a longer label
+    # ("Policy Holder:", "Ward Name:") would leave its first word on the name.
+    sure = n == 2 or trimmed or words[-1].lower().strip('.,#') in KNOWN_LABEL_WORDS
+    return ' '.join(kept), sure
+
+
+def _leading_name_old(text):
+    """(the capitalised words that start text up to the first stop word, what is left), the reading before item 3."""
     m = LOOSE_TOKENS.match(text.strip())
     if not m:
-        return None
+        return None, ''
     words, kept = m.group(1).split(), []
     for w in words:
-        if _fold(w.strip('.,')) in NOT_NAME:
+        if _fold(w.strip('.,')) in _stop_words():
             break
         kept.append(w)
-    rest = text.strip()[len(' '.join(kept)):].strip() if kept else ''
+    return ' '.join(kept), (text.strip()[len(' '.join(kept)):].strip() if kept else '')
+
+
+def _leading_name_wide(text):
+    """The same with the wider shapes (item 3): initials, particles, accents, "LAST, FIRST". The first word must be a name word, an initial with a dot, or a particle."""
+    text = text.strip()
+    stop = _stop_words()
+    kept, ends, comma = [], [], False
+    for m in re.finditer(r'[^\s,]+|,', text):
+        t = m.group(0)
+        if t == ',':
+            if comma or not kept:
+                break
+            comma = True
+        else:
+            folded = _fold(t.strip('.,'))
+            if folded in stop:
+                break
+            is_particle = t == t.lower() and folded in PARTICLES
+            if not (WORD.fullmatch(t) or (INITIAL.fullmatch(t) and (t.endswith('.') or kept)) or is_particle):
+                break
+        kept.append(t)
+        ends.append(m.end())
+        if len(kept) >= 8:
+            break
+    while kept and (kept[-1] == ',' or (kept[-1] == kept[-1].lower() and _fold(kept[-1]) in PARTICLES)):
+        kept.pop()
+        ends.pop()
+    if not kept:
+        return None, ''
+    return re.sub(r'\s+,', ',', ' '.join(kept)), text[ends[-1]:].strip(' ,')
+
+
+def _name_after(text, weak, whole_line=False):
+    return _name_after_p(text, weak, whole_line)[0]
+
+
+def _name_after_p(text, weak, whole_line=False):
+    """(name key, the name as printed) or (None, None). The person's name that starts `text` (capitalised words up to the first word that is not part of a name), or None.
+    weak=True (a label such as "Subject"): the name must be followed by nothing, an ID or birth label, or a number, else it is not read.
+    whole_line=True: the name must be the whole line. With BOUNDARY the value first ends at the next label of the line (not for a whole-line name)."""
+    sure = True
+    if BOUNDARY and not whole_line:
+        text, sure = _cut_at_next_label_ex(text)
+    if SHAPES and NOT_THE_PATIENT.match(text.strip()):
+        return None, None
+    name, rest = (_leading_name_wide if SHAPES else _leading_name_old)(text)
+    if not name:
+        return None, None
     if whole_line and rest:
-        return None
+        return None, None
     if weak and rest and not (IDLABEL.match(rest) or BIRTH.match(rest) or re.match(r'\d', rest) or re.match(r'(?i)(mrn|dob)\b', rest)):
-        return None
-    return name_key(' '.join(kept))
+        return None, None
+    key = name_key(name)
+    if not key:
+        return None, None
+    printed = ' '.join(name.split())
+    return (key, printed if sure or len(name.replace(',', ' ').split()) < 3 else Unsure(printed))
 
 
 def names_agree(x, y):
@@ -201,6 +347,44 @@ def names_agree(x, y):
 FIELD_CODE = re.compile(r'[\[(]\s*\w{1,5}\s*[\])]\s*$')
 WHOLE_NAME = re.compile(rf'(?:{CAP}(?:[ \t]+{CAP}){{1,3}}|{CAP},[ \t]*{CAP}(?:[ \t]+{CAP}){{0,2}})')
 NOT_THE_PATIENT = re.compile(r'(?i)^(?:dr|prof)\b')
+
+
+# ---------------------------------------------------------------- sex (Phase 3 item 1): read for the Patient's gender; never an identity key
+SEX_LABEL = r'(?:sex(?:\s+at\s+birth)?|gender|birth\s+sex)'
+SEX_VALUE = r'(male|female|other|unknown|[mfxuMFXU])'
+SEX_AFTER_LABEL = re.compile(rf'(?i)(?<![\w/]){SEX_LABEL}\s*[:\-]?\s*{SEX_VALUE}(?![\w\-/])')
+SEX_AFTER_AGE = re.compile(rf'(?i)(?<![\w])age\s*/\s*{SEX_LABEL}\s*:\s*[^/\n]{{1,14}}?\s*/\s*{SEX_VALUE}(?![\w\-])')
+SEX_BEFORE_AGE = re.compile(rf'(?i)(?<![\w]){SEX_LABEL}\s*/\s*age\s*:\s*{SEX_VALUE}(?![\w\-])\s*/')
+SEX_CAPTION_ROW = re.compile(rf'(?i)^[\w\s/()\-]*\b{SEX_LABEL}\s*$')
+SEX_NORMAL = {'male': 'male', 'm': 'male', 'female': 'female', 'f': 'female', 'other': 'other', 'x': 'other', 'unknown': 'unknown', 'u': 'unknown'}
+
+
+def _sex_value(raw):
+    """'male' | 'female' | 'other' | 'unknown' for a printed value from the closed list, else None. A single letter must be a capital."""
+    if len(raw) == 1 and not raw.isupper():
+        return None
+    return SEX_NORMAL.get(raw.lower())
+
+
+def read_sexes(lines, i):
+    """The sex values printed on line i (a label with a value from a closed list right after it; "Age/Sex: 43Y / M"; "Sex / Age: Female / 42 yrs"; a caption
+    row ending in "Sex" with the value at the end of the row below). "Gender identity", pronouns and a label with no value are not read; "M F" (both
+    printed, one marked) is not read. Sex is never an identity key: it can not quarantine a page (docs/POLICY.md K6)."""
+    line, found = lines[i], []
+    for pattern in (SEX_AFTER_LABEL, SEX_AFTER_AGE, SEX_BEFORE_AGE):
+        for m in pattern.finditer(line):
+            if pattern is SEX_AFTER_LABEL and RELATIVE.search(line[:m.start()][-60:]):
+                continue
+            v = _sex_value(m.group(1))
+            if v:
+                found.append(v)
+    if not found and SEX_CAPTION_ROW.match(line.strip()) and len(line.split()) <= 10 and i + 1 < len(lines):
+        row = lines[i + 1].split()
+        if row and not (len(row) >= 2 and len(row[-2]) == 1 and row[-2].isupper() and len(row[-1]) == 1):
+            v = _sex_value(row[-1].strip('.,;'))
+            if v:
+                found.append(v)
+    return found
 
 
 def _before(line, label):
@@ -232,10 +416,15 @@ def _id_before(line, label):
 
 
 def _name_before(line, label):
+    return _name_before_p(line, label)[0]
+
+
+def _name_before_p(line, label):
     value = _before(line, label)
     if not value or not WHOLE_NAME.fullmatch(value) or NOT_THE_PATIENT.match(value):
-        return None
-    return name_key(value)
+        return None, None
+    key = name_key(value)
+    return (key, ' '.join(value.split())) if key else (None, None)
 
 
 def _plain_labels(line):
@@ -259,7 +448,7 @@ def read_identity(text):
     A name counts only when a birth date or an ID is printed within six lines after it (or on its line): a person's name is identity only next to a
     second identifier."""
     lines = [l.strip() for l in text.split('\n')]
-    dobs, ids, names = [], [], []                      # (line number, value)
+    dobs, ids, names, sexes = [], [], [], []           # (line number, value); names: (line number, key, as printed); sexes: normalised values
     for i, line in enumerate(lines):
         if not line:
             continue
@@ -301,43 +490,45 @@ def read_identity(text):
             u = UUID.search(lines[i + 1])
             if u:
                 ids.append((i + 1, _norm_id(u.group(0))))
-                k = _name_after(lines[i + 1], False)
+                k, pr = _name_after_p(lines[i + 1], False)
                 if k:
-                    names.append((i + 1, k))
+                    names.append((i + 1, k, pr))
         b = BANNER.match(line)
         if b:
             k = name_key(b.group('name'))
             if k:
-                names.append((i, k))
+                names.append((i, k, ' '.join(b.group('name').split())))
         for m in NAMELABEL.finditer(line):
             tail = re.sub(r'^[\s:\-–—]+', '', line[m.end():])
-            k = _name_after(tail, bool(WEAKLABEL.match(m.group(0).strip())))
+            k, pr = _name_after_p(tail, bool(WEAKLABEL.match(m.group(0).strip())))
             if k is None:
-                k = _name_before(line, m)
+                k, pr = _name_before_p(line, m)
             if k is None and i + 1 < len(lines):
-                k = _name_after(lines[i + 1], False, whole_line=True)                   # the name is the whole next line
+                k, pr = _name_after_p(lines[i + 1], False, whole_line=True)                   # the name is the whole next line
                 if k:
-                    names.append((i + 1, k))
+                    names.append((i + 1, k, pr))
                     continue
             if k:
-                names.append((i, k))
+                names.append((i, k, pr))
         for m in _plain_labels(line):
             tail = re.sub(r'^[\s:\-–—]+', '', line[m.end():])
-            k = _name_after(tail, True)
+            k, pr = _name_after_p(tail, True)
             if k:
-                names.append((i, k))
+                names.append((i, k, pr))
             elif not tail and i + 1 < len(lines):
-                k = _name_after(lines[i + 1], False, whole_line=True)
+                k, pr = _name_after_p(lines[i + 1], False, whole_line=True)
                 if k:
-                    names.append((i + 1, k))
+                    names.append((i + 1, k, pr))
         p = PAREN.search(line)
         if p:
             k = name_key(p.group(1))
             if k:
-                names.append((i, k))
+                names.append((i, k, ' '.join(p.group(1).split())))
+        for found in read_sexes(lines, i):
+            sexes.append(found)
     other = [n for n, _ in dobs] + [n for n, _ in ids]
-    kept = [k for n, k in names if any(n - 1 <= o <= n + 6 for o in other)]
-    return dict(dobs=[v for _, v in dobs], ids=[v for _, v in ids], names=kept)
+    kept = [(k, pr) for n, k, pr in names if any(n - 1 <= o <= n + 6 for o in other)]
+    return dict(dobs=[v for _, v in dobs], ids=[v for _, v in ids], names=[k for k, _ in kept], printed=[pr for _, pr in kept], sexes=sexes)
 
 
 def chrome_lines(page_texts):
@@ -456,8 +647,8 @@ def analyse(pages):
             if near:
                 if not agree:
                     out['verdict'][pg], out['reason'][pg] = 'conflict', 'the birth date differs from the packet\'s by one day or one digit and nothing else agrees'
-                else:
-                    out['verdict'][pg] = 'ok'
+                else:                                                       # Phase 4 step 0: one identifier agrees and the birth date does not quite: review, as the design says
+                    out['verdict'][pg], out['reason'][pg] = 'conflict', 'agrees on ' + ', '.join(sorted(agree)) + ' but the birth date differs from the packet\'s by one day or one digit'
             elif disagree and not agree:
                 out['verdict'][pg], out['reason'][pg] = 'quarantined', 'disagrees on ' + ', '.join(sorted(d for d in disagree if d != 'dob~')) + ', agrees on nothing'
             elif disagree:
@@ -482,6 +673,97 @@ def analyse(pages):
         out['documents'][doc] = ('quarantined' if verdicts == {'quarantined'} else 'partly quarantined' if 'quarantined' in verdicts
                                  else 'conflict' if 'conflict' in verdicts else 'verified' if 'ok' in verdicts else 'unverified')
     out['births'] = {pg: [sorted(s) for s in c['dobs']] for pg, c in reduced.items() if c['dobs'] and out['verdict'][pg] != 'quarantined'}
+    out['sexes'] = {pg: c['sexes'] for pg, c in claims.items() if c['sexes'] and out['verdict'][pg] != 'quarantined'}      # any page not quarantined (docs/POLICY.md K6)
+    out['details'] = patient_details(out, claims)
+    return out
+
+
+def sex_disputed(who):
+    """K6: two different sex values on pages that are not quarantined."""
+    return len({v for values in (who.get('sexes') or {}).values() for v in values}) > 1
+
+
+def birth_disputed(who):
+    """K1: two birth dates that cannot be the same day on pages not quarantined, or one that agrees only under a day/month order its document does not show."""
+    claims = [set(s) for sets in (who.get('births') or {}).values() for s in sets]
+    return bool(who.get('swapped')) or any(not a & b for i, a in enumerate(claims) for b in claims[i + 1:])
+
+
+def _name_words(printed):
+    return [w for w in (re.sub(r"[^a-z'\-]", '', _fold(t)) for t in re.split(r'[\s,]+', printed)) if w]
+
+
+def _fullest_corroborated(prints):
+    """I138, I140. The fullest printed form of the patient's name (most words, then most letters) among the forms whose every word is also printed, as the same word or its
+    initial, on another page whose name agrees with it. A word that no other agreeing page prints may be a label or a neighbouring field run on to the name, so it is not
+    trusted; with only one page printing the name, nothing can confirm it and no form is chosen.
+    I140: pages that share one header layout print the same wrong last word ("Ann Lee Policy" from "Ann Lee  Policy Holder: Self"), so they would confirm each other. A form
+    flagged Unsure (three or more words, ended by a colon label the reader could not tell for sure) is confirmed only by forms that are not Unsure; when every page prints it
+    that way, no name is written (when in doubt, no name). -> (key, printed, page) or None."""
+    good = []
+    for k, pr, pg in prints:
+        mine = _name_words(pr)
+        unsure = getattr(pr, 'unsure', False)
+        theirs = [_name_words(p2) for k2, p2, pg2 in prints if pg2 != pg and names_agree(k, k2) and not (unsure and getattr(p2, 'unsure', False))]
+        if mine and theirs and all(any(_close(w, u) or (len(u) == 1 and w[0] == u) or (len(w) == 1 and u[0] == w) for t in theirs for u in t) for w in mine):
+            good.append((k, pr, pg))
+    return max(good, key=lambda t: (len(t[0][2]), len(t[1]))) if good else None
+
+
+def patient_details(who, claims):
+    """What may be written into the FHIR Patient (Phase 3 item 1): a value printed on a page whose verdict is ok, in a packet whose own patient could be told
+    (running header or majority), when nothing disputes it. A disputed value is never written, anywhere.
+    -> dict(name=..., birth_date=..., gender=... each a dict with the value and the pages it was read from, or None; disputes=[{field, pages}]; why={field: reason}).
+    name: the fullest of the names printed on ok pages; every name on an ok or conflict page must agree with it (names_agree); family and given only for the printed
+    form "LAST, FIRST". birth date: K1 (no dispute, no day/month swap; a document that shows no order never made an ok page). gender: K6 (no two values on
+    pages that are not quarantined). Nothing is written when the packet's patient could not be told."""
+    out = dict(name=None, birth_date=None, gender=None, disputes=[], why={})
+    if who['reference'] not in ('majority', 'running header'):
+        out['why'] = {f: 'the packet\'s patient could not be told' for f in ('name', 'birth_date', 'gender')}
+        return out
+    ok = sorted(pg for pg, v in who['verdict'].items() if v == 'ok')
+    judged = sorted(pg for pg, v in who['verdict'].items() if v in ('ok', 'conflict'))
+    # name
+    prints = [(k, pr, pg) for pg in ok for k, pr in zip(claims[pg]['names'], claims[pg]['printed'])]
+    if not prints:
+        out['why']['name'] = 'no ok page prints a name beside a birth date or an ID'
+    else:
+        best = _fullest_corroborated(prints)
+        every = [(k, pg) for pg in judged for k in claims[pg]['names']]
+        if best is None:
+            out['why']['name'] = 'no printed form has every word confirmed by another page'
+        elif all(names_agree(k, best[0]) for k, _ in every):
+            pages = sorted({pg for k, pr, pg in prints if names_agree(k, best[0])})
+            text = best[1]
+            name = dict(text=text, pages=pages)
+            if ',' in text:
+                family, _, given = text.partition(',')
+                if family.split() and given.split():
+                    name.update(family=' '.join(family.split()), given=given.split())
+            out['name'] = name
+        else:
+            out['disputes'].append(dict(field='name', pages=sorted({pg for _, pg in every})))
+            out['why']['name'] = 'disputed'
+    # birth date
+    readings = [(pg, r) for pg in sorted(who['births']) for r in who['births'][pg]]
+    ok_dates = {(pg, r[0]) for pg, r in readings if pg in ok and len(r) == 1}
+    if not ok_dates:
+        out['why']['birth_date'] = 'no ok page prints a birth date'
+    elif birth_disputed(who) or len({d for _, d in ok_dates}) > 1:
+        out['disputes'].append(dict(field='birth date', pages=sorted({pg for pg, _ in readings})))
+        out['why']['birth_date'] = 'disputed'
+    else:
+        value = next(iter({d for _, d in ok_dates}))
+        out['birth_date'] = dict(value=value, pages=sorted({pg for pg, d in ok_dates if d == value}))
+    # gender
+    ok_sex = [(pg, v) for pg in ok for v in who['sexes'].get(pg, [])]
+    if not ok_sex:
+        out['why']['gender'] = 'no ok page prints a sex'
+    elif sex_disputed(who):
+        out['disputes'].append(dict(field='sex', pages=sorted(who['sexes'])))
+        out['why']['gender'] = 'disputed'
+    else:
+        out['gender'] = dict(value=ok_sex[0][1], pages=sorted({pg for pg, _ in ok_sex}))
     return out
 
 
@@ -510,6 +792,51 @@ def _chrome_text(texts, chrome):
                 seen.add(k)
                 lines.append(l)
     return '\n'.join(lines)
+
+
+# ---------------------------------------------------------------- what the check covered, and what it cannot do (Phase 3, item 4)
+# analyse()'s `reference` -> the code written in the bundles and in identity.json. 'not-run': the identity stage itself failed.
+CHECK_CODES = {'running header': 'running-header', 'majority': 'majority', 'unresolved': 'unresolved', 'none': 'none-found'}
+CHECK_MEANING = {
+    'running-header': 'the packet\'s patient was taken from a running header repeated on most pages',
+    'majority': 'the packet\'s patient was taken from the identity printed on most of the pages that print one',
+    'unresolved': 'the pages that print an identity disagree, so no page could be checked against a patient',
+    'none-found': 'fewer than two pages print an identity and no running header names one, so no page could be checked',
+    'not-run': 'the identity check did not run',
+}
+LIMIT = ('A page or document that prints no patient identity cannot be told from another patient\'s: it is accepted or held for review on its own '
+         'merits and is not checked against this patient.')
+LIMIT_SHORT = 'Identity is checked page by page, but a page that prints no patient identity is not checked: a row can still come from another person\'s page.'
+
+
+def summary(who):
+    """What one packet's identity check covered: counts of pages and documents by verdict. who: the result of analyse() or apply(), or None when the
+    stage failed. 'pages_without_identity' = pages whose verdict is 'none' (they print nothing comparable); 'documents_unverified' = documents
+    none of whose pages print an identity."""
+    if not who:
+        return dict(check='not-run', meaning=CHECK_MEANING['not-run'], pages=None, documents=None)
+    verdicts, docs = collections.Counter(who['verdict'].values()), collections.Counter(who['documents'].values())
+    code = CHECK_CODES.get(who['reference'], 'none-found')
+    return dict(check=code, meaning=CHECK_MEANING[code], pages=sum(verdicts.values()), pages_ok=verdicts['ok'], pages_conflict=verdicts['conflict'],
+                pages_quarantined=verdicts['quarantined'], pages_without_identity=verdicts['none'],
+                documents=sum(docs.values()), documents_verified=docs['verified'], documents_unverified=docs['unverified'],
+                documents_conflict=docs['conflict'], documents_partly_quarantined=docs['partly quarantined'], documents_quarantined=docs['quarantined'])
+
+
+def limit_text(s):
+    """The standing limit, with this packet's counts when known."""
+    if s.get('pages') is None:
+        return LIMIT
+    return (f'{LIMIT} In this packet {s["pages_without_identity"]} of {s["pages"]} pages and {s["documents_unverified"]} of {s["documents"]} '
+            f'documents print none.')
+
+
+def check_text(s):
+    if s.get('pages') is None:
+        return s['meaning']
+    return (f'{s["meaning"]}. Pages: {s["pages_ok"]} agree, {s["pages_conflict"]} in conflict, {s["pages_quarantined"]} quarantined, '
+            f'{s["pages_without_identity"]} print no identity. Documents: {s["documents_verified"]} verified, {s["documents_unverified"]} unverified, '
+            f'{s["documents_conflict"]} in conflict, {s["documents_partly_quarantined"]} partly and {s["documents_quarantined"]} wholly quarantined.')
 
 
 def apply(packet_id, facts, pages, extract_pages, documents):

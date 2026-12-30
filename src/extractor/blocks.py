@@ -11,9 +11,12 @@ import json
 import os
 import re
 
+from extractor import switches
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 VOCAB = json.load(open(os.path.join(HERE, 'vocab', 'sections.json'), encoding='utf-8'))
 QUALIFIERS = set(VOCAB['qualifiers'])
+RECORD_STATE = set(VOCAB['qualifiers_record_state'])     # R1 (Phase 4 item 1, change 2): ten hand-chosen words, see the note beside them in sections.json
 BULLET = re.compile(r'^\s*(?:[-*•·‣◦▪■□☐☒�»>]+|\(?\d{1,3}[.)])\s+')
 MAX_HEADING_WORDS = 8
 
@@ -29,9 +32,12 @@ def category(heading):
     if not words or len(words) > MAX_HEADING_WORDS:
         return None
     joined = ' ' + ' '.join(words) + ' '
+    allowed = QUALIFIERS | RECORD_STATE if switches.on('r1') else QUALIFIERS
     for name, phrases in VOCAB['categories']:
         for phrase in sorted(phrases, key=len, reverse=True):
-            if f' {phrase} ' in joined and all(w in QUALIFIERS for w in joined.replace(f' {phrase} ', ' ', 1).split()):
+            if phrase == 'conditions' and f' {phrase} of ' in joined and switches.on('f2'):      # F2: "conditions of admission" is a legal text, not a list of conditions
+                continue
+            if f' {phrase} ' in joined and all(w in allowed for w in joined.replace(f' {phrase} ', ' ', 1).split()):
                 return name
     return None
 

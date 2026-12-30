@@ -31,6 +31,8 @@ Same patient, same kind of fact, about the same thing, but a value that cannot b
 | K2 | Medicine strength | Same drug, both mentions affirmed, two different strengths (any dates, any documents) | drug name, strength number and unit | Strength is printed as number and unit everywhere. A real dose change is also flagged: a reviewer can tell, code cannot |
 | K3 | Measurement | Same test or vital sign, the same **read** date, different number (after conversion to one unit) or opposite printed flags, in **two different documents** | name, read date, number, unit, flag, document split | Two documents reporting one test on one day should agree. Serial readings inside one flowsheet are not flagged |
 | K4 | Present and absent | Same condition, allergy, medicine, procedure or immunisation: affirmed on one page, negated on another | the context mark | Negation words are general English. The detector is imperfect, so this may raise false conflicts; they cost review time only |
+| K6 | Sex | Two different sex values printed on pages not quarantined (owner approval 2026-12-21). Sex is **never an identity key**: it can not quarantine a page, put one in conflict, or move a fact; the conflict only opens a row and a DetectedIssue and blocks `Patient.gender` | a label "Sex", "Gender" or "Sex at birth" followed by a value from a closed list (male, female, other, unknown, M, F, X, U); also "Age/Sex: 43Y / M", "Sex / Age: Female / 42 yrs" and a caption row ending in "Sex" | The label and the closed list are how registration banners, face sheets and lab headers print sex everywhere; the label list is English (stated limit). Half of all people share a sex, so it can not tell two patients apart, only flag a typing or merging slip |
+| K5 | Condition status | The same condition with two different **printed** statuses on pages not quarantined, affirmed, on the **same read date** or with **no date on either**, on different pages (owner approval 2026-12-22). On different known dates it is a change over time (active in 2020, resolved in 2024) and no conflict | the status the page prints, by page | A status is a word the page prints for the mention (section 9); one that is missing contradicts nothing. Both sides stay, no status is chosen, the records are not merged; numbered after K6 so no other conflict id moves |
 
 **Day and month (owner).** A numeric date such as 07/10 can be read two ways. Before this policy either reading could match.
 
@@ -59,7 +61,8 @@ Not a conflict: a different spelling of the name when birth date or ID agree; th
 | H2 | **No winner is chosen**: not by document type, not by date, not by page order, not by how many pages say it | none | Document type is a prediction that is weak on unseen layouts; a count of pages counts copies twice |
 | H3 | Every mention on **every** side goes to review, including one that was accepted before, with the reason "conflicts with another record" | the conflict itself | Guarantee |
 | H4 | The conflict is one row of `conflicts.csv`, beside the review queue, listing each value, its dates, documents and pages | fact fields | General |
-| H5 | For a birth date: `Patient.birthDate` is not written while the conflict is open. A date one day or one digit off, on a page whose name or ID agrees, raises the conflict entry but does not move the page's clinical facts. A day/month swap does move them (K1) | K1 | A one-digit slip is a doubt about the date, not about whose page it is |
+| H5 | For a birth date: `Patient.birthDate` is not written while the conflict is open. A date one day or one digit off, on a page whose name or ID agrees, raises the conflict entry **and the page gets the verdict `conflict` (review, never quarantined): its clinical facts go to review, as the design's owner rule of 2026-12-16 says ("one identifier agrees and another disagrees goes to review as an IDENTITY CONFLICT"). Changed 2026-12-22, Phase 4 step 0 (FAILURES I144; owner). The original H5 text, approved 2026-12-17, said the page's facts do not move ("A one-digit slip is a doubt about the date, not about whose page it is"); the code had followed that text.** A day/month swap moves them too (K1) | K1 | One identifier agrees and another does not: a person checks whose page it is |
+| H6 | For sex (K6): `Patient.gender` is not written while the conflict is open. Each side is named by its pages, never by its value, in the DetectedIssue and in `conflicts.csv`. No fact moves | K6 | A disputed value is never written, in any form |
 
 H2 replaces the earlier plan line in `docs/stage_plan.md` ("registration form beats discharge summary ... the most authoritative wins").
 
@@ -160,3 +163,51 @@ Measured on **own clean, own fax, own spliced and dev only**. Never sealed or bl
 | P10 | Official HL7 validator, all bundles | 0 errors |
 
 Reported without a line: merge recall over all extracted pairs (most lab mentions have no read date, so it will be low); merged pairs the key counts as two records although the print is identical (89 of 2,712 repeated lab groups on own clean contain two records); conflicts found by type, with how many the key supports.
+
+## 7. What identity cannot catch (Phase 3 item 4; owner decision D1 = A, 2026-12-21)
+
+The identity check (`src/identity.py`) compares what a page prints about its patient (a birth date, an ID number, a full name beside one of them) with the packet's
+own patient (a running header repeated on most pages, else the identity printed on most of the pages that print one). It quarantines a page that disagrees
+and agrees on nothing, and sends a page that only partly agrees to review. **It cannot say anything about a page that prints no identity.** Such a page
+(verdict `none`) is neither confirmed nor refuted: its facts are accepted or held for review by the other rules alone, whoever the patient is.
+
+What that means in numbers (saved run 36; not blind):
+- On own spliced, 13 foreign documents were planted. 7 print an identity on some page; 6 of those 7 were caught and the 7th went to review. **The other 6
+  print no readable identity on any page, so nothing could tell them, and 99 accepted facts remain on those planted pages (94 of them from one 4-page lab
+  report)** (FAILURES I96, I117). A wrong-patient document that prints no identity is not caught.
+- The size of what is unchecked is large: facts on pages with no identity verdict are dev 813 of 1,072, own clean 3,209 of 7,112, own spliced 3,397 of 7,247, own fax 2,674 of 5,481,
+  regression chart 29 of 100 (FAILURES I130). Most are continuation pages, lab tables and forms of documents whose other pages do print an identity, so the real
+  exposure is smaller than these shares; the count of facts in documents with no identity-bearing page at all is the lower, stricter figure (owner decision C, open).
+
+What the output says (both bundles of every packet, `identity.json`, and the query banner):
+- tag `urn:frs:identity-check`: the reference used (`running-header`, `majority`, `unresolved`, `none-found`, or `not-run` if the stage failed) and the counts
+  of pages (agree, conflict, quarantined, no identity) and documents (verified, unverified, conflict, partly or wholly quarantined);
+- tag `urn:frs:identity-limit`, always present: the sentence above, with this packet's counts of pages and documents that print no identity.
+
+Rules decided but not yet built (owner approval 2026-12-21, D6): **K5** (a condition's status stated differently on pages of the same or unknown date is a
+conflict, both kept; on documents of different known dates it is a change over time) and **K6** (two different sex values on pages that are not quarantined is a
+conflict; sex never quarantines a page and is never an identity key). Each is written into section 1 when its session builds it
+(`docs/phase3_remaining_design.md`).
+
+## 8. The Patient's details (Phase 3 item 1; owner decisions D2, D3, D6, 2026-12-21)
+
+`Patient.name`, `Patient.birthDate` and `Patient.gender` are written (both bundles, the same Patient; its Provenance lists the page of every source) only when
+- the packet's own patient could be told (reference running header or majority; never `unresolved` or `none`), and
+- the value is printed on at least one page whose identity verdict is **ok** (never conflict, quarantined or none), and
+- nothing disputes it: **name** every name printed on an ok or conflict page agrees with the chosen one (`names_agree`); the fullest printed form is used, as printed, but only a form whose every word is also printed (the same word, or its initial) on another ok page whose name agrees (I138): a word no other page prints may be a label or a neighbouring field run on to the name, so with only one page printing the name, nothing is written; **and (I140) a form of three or more words that was ended by a colon label the reader could not tell for sure (the word before the colon is not a number word and not a label the identity reader knows: MRN, DOB, ID, age, sex, gender) is confirmed only by pages that did not print it that way: pages with one header layout would otherwise confirm each other's label word ("Ann Lee Policy" from "Ann Lee  Policy Holder: Self"); when every page prints it that way, no name is written. The cost: a real three-word name followed by an unknown one-word label ("Mary Ann Carter Ward: 5") has the same shape as a two-word name followed by a two-word label and is not written when every page prints it so;**
+  **birth date** no K1 conflict is open (H5; a day/month order the document does not show never made a page ok); **gender** no K6 conflict is open (H6).
+`family` and `given` are written only when the print shows the split ("LAST, FIRST"); a name is never split by guessing its order. "Gender" is read as administrative
+gender; gender identity and pronouns are not read. A disputed value is never written, in the Patient, a note or an extension. A name dispute has no DetectedIssue of
+its own (its pages are already in conflict and their facts in review); it is listed in `identity.json` (`patient.disputes`, fields and pages, no value).
+Limits: **a name ends only at a number label ("Policy No:", "Claim Number:") whatever word comes before it, and at a one-word label before a colon ("Ward:", "Bed:"); a TWO-word label whose last word is not a number word ("Policy Holder:", "Ward Name:", "Primary Care:", "Blood Group:") leaves its first word on the name (I139). The safety net is the corroboration rule above: with two or more pages printing the name the extra word is dropped, with one page nothing is written.** Labels are English; a value printed only on an identity-less page, or only in a running header, is not read; a packet whose pages never print a name beside a
+second identifier gets no name; own and benchmark data plant birth-date disagreements (a date one day off on an insurance page, a day/month swap), so many packets
+have an open K1 conflict and no birth date by design (docs/phase3_remaining_design.md, "Item 1 BUILT").
+
+
+
+## 9. A condition's status (Phase 3 item 2; owner decisions D4, D5, 2026-12-21; the four wording choices approved 2026-12-22)
+
+`Condition.clinicalStatus` is written (review bundle, where the condition sits) only for a status the page **prints for that mention**: a status word on the same printed line right after the mention (after an optional kind in brackets, an optional "Status:" label and, when a table caption above says "status", one date), or "resolved/cured/healed X" directly before it. Words (English, a closed list): Active, Current, Ongoing = active; Inactive; Resolved, Cured, Healed = resolved; Remission, In remission; Recurrence, Recurrent = recurrence; Relapse. Not statuses: a history heading, "since <year>" (it fills `onsetDateTime` as a partial date), "Chronic", "not/partially resolved", "unresolved", "resolved?", "to be resolved", a word not on the list ("Controlled", "Stable", an OCR slip like "Resolvecl"), an adjective before the name ("Active peptic ulcer"), a label on the next line, a lower-case word right after the status word ("Current medication"). A status word belongs to the nearest mention before it on the line. Negated, family and uncertain mentions never get one. The context mark, date, code and merging (except K5) are not changed; `verificationStatus` stays unconfirmed (nothing becomes accepted because of a status); `entered-in-error` and `refuted` are never written.
+**A history section ends at a standard clinical heading (I139).** medspaCy's sectionizer opens a history (or family) section at a heading such as "History:" and, because it recognises headings only with their colon, let it run to the end of the page when the next heading was printed without one ("DISCHARGE MEDICATIONS"), so that every medicine below was marked historical and never compared (K2 needs affirmed mentions). A line that holds nothing but a standard heading now ends such a section, with or without the colon (`extractor/context_worker.py`). The headings are medspaCy's own default section list, read from the library at run time (the history and family headings themselves left out), plus HL7 C-CDA R2.1 section titles; none comes from a test page. Only a whole line counts. **Limit (owner, 2026-12-22): a line that says only "Plan" does not end a section (it is in neither source); it is recorded as a limit and not added.** Signal that holds at another hospital: a printed line that is nothing but a standard heading is the start of a new part of the document.
+
+A **history-of** mention (context historical) is written to the **review bundle only** as a Condition with the tag `urn:frs:condition-note | past-mention` and no clinicalStatus unless the page printed one; it is never in the accepted bundle. Cost, stated as a limit: a hospital that prints no status gets none; a status printed in a column the line reader cannot tie to its row (a wrapped row, the line above) is not read; other languages are not read.

@@ -94,7 +94,7 @@ def test_allergy_names_count_only_inside_an_allergy_list():
     page = 'Allergies / sensitivities\n2005-07-11 Latex (substance) environment active'
     assert len(GB.locate(mk('Latex (substance)'), [(1, page)], stats)[0]) == 1 and stats['kept'] == 1
     stats = collections.Counter()
-    assert GB.locate(mk('Latex (substance)'), [(1, 'Latex IgE Ab [Units/volume] in Serum 0.18 kU/L')], stats)[0] == []
+    assert GB.locate(mk('Latex (substance)'), [(1, 'Latex IgE Ab in Serum 0.3 kU/L')], stats)[0] == []
     assert stats['dropped: lab name'] == 1
     stats = collections.Counter()
     assert GB.locate(mk('Latex (substance)'), [(1, 'Reason for visit: Latex (substance) finished')], stats)[0] == []
@@ -114,7 +114,7 @@ def test_condition_and_procedure_names_in_questions_and_titles_do_not_count(monk
     page = 'Mark yes or no. 4 Has lack of transport kept you yes no 5 Stress level 6 how often do you see people'
     assert GB.locate(mk('condition', 'Stress (finding)'), [(1, page)], mention_stats=stats)[0] == [] and stats['condition dropped: questionnaire question'] == 1
     stats = collections.Counter()
-    page = head + 'record copy medication reconciliation referral / 2026-10-11 / attachment 3 recent requests'
+    page = head + 'papers medication reconciliation letter / 2020-03-04 / enclosure 2 open requests'
     assert GB.locate(mk('procedure', 'Medication reconciliation (procedure)'), [(1, page)], mention_stats=stats)[0] == []
     assert stats['procedure dropped: title/header line'] == 1
     stats = collections.Counter()

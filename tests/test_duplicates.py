@@ -47,7 +47,9 @@ def test_a_flagged_copy_keeps_its_document_and_is_still_read():
     assert not is_read('quarantined: patient mismatch')
 
 
-def test_no_fact_of_a_flagged_copy_is_accepted():
+def test_no_fact_of_a_flagged_copy_is_accepted(monkeypatch):
+    monkeypatch.setenv('CHANGE7_SCAN', '0')      # this test is about another reason; a scanned lab is otherwise never accepted (test_scanned_labs.py)
+    monkeypatch.setenv('CHANGE7_B', '0')         # its made-up lab has no value read (test_lab_checks.py covers check B)
     text = 'Sodium 140 mmol/L'
     pages = [dict(page=n, doc_id='D001', fate=fate, text=text) for n, fate in ((1, 'in document'), (2, COPY_FATE + '1'))]
     facts = [Fact(fact_id=f'p-{n}', kind='lab', packet_id='p', doc_id='D001', page=n, span_start=0, span_end=len(text), source_text=text,

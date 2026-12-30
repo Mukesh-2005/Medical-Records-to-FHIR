@@ -129,7 +129,7 @@
     "id": "Extension.extension:text-source",
     "path": "Extension.extension",
     "sliceName": "text-source",
-    "short": "which text of the page the places count in: ocr or text_layer",
+    "short": "which text of the page the places count in: ocr, text_layer, ocr_lines_erased or ocr_rapid",
     "min": 1,
     "max": "1"
    },

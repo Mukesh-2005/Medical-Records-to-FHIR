@@ -1,0 +1,23 @@
+{
+ "_about": "The prompt and settings of both LLM comparisons, unchanged (docs/llm_reader_design.md section 2). Saved replies fit only this text: do not edit it.",
+ "model": "claude-sonnet-5",
+ "max_tokens": [
+  6000,
+  12000
+ ],
+ "chunk_chars": 6000,
+ "chunk_overlap": 400,
+ "lists": [
+  "conditions",
+  "medications",
+  "allergies",
+  "labs",
+  "procedures"
+ ],
+ "report_types": [
+  "lab_report",
+  "electrodiagnostic_report"
+ ],
+ "report_prompt": "Extract medical facts from this lab/diagnostic report (@@SCOPE@@). Return ONLY valid JSON.\n\nText: @@TEXT@@\n\n{\n  \"conditions\": [\"condition with findings\"],\n  \"medications\": [],\n  \"allergies\": [],\n  \"labs\": [\"test_name: value unit\", \"procedure: key_finding\"],\n  \"procedures\": [\"intervention performed, with site\"]\n}\n\nRules: JSON only. No markdown. Empty arrays OK. Be concise.\nFor labs, keep the numeric value and its unit in the string exactly as written\n(e.g. \"BP: 148/88 mmHg\", \"Lumbar flexion: 40 degrees\"). Extract only what this\nexcerpt states. procedures: only interventions actually performed, not the\nstudies themselves.",
+ "prompt": "Extract medical facts from this clinical document (@@SCOPE@@). Return ONLY valid JSON.\n\nText: @@TEXT@@\n\n{\n  \"conditions\": [\"condition1\"],\n  \"medications\": [\"drug1\"],\n  \"allergies\": [\"substance (reaction)\"],\n  \"labs\": [\"test: value unit\"],\n  \"procedures\": [\"procedure performed, with site\"]\n}\n\nRules: JSON only. No markdown. Empty arrays OK.\nFor labs and vitals, keep the numeric value and its unit in the string exactly\nas written (e.g. \"BP: 148/88 mmHg\", \"HR: 96 bpm\"). Extract only what this\nexcerpt states.\nmedications: write each drug exactly as the text gives it, keeping the dose,\nroute and frequency (e.g. \"Naproxen 500 mg PO BID\", \"Ketorolac 30 mg IV x1\").\nNever drop the route or the schedule.\nlabs: also include every graded or measured examination finding, such as\nreflexes (\"Achilles reflex right: 1+\"), muscle strength (\"EHL strength: 4/5\"),\nrange of motion, special tests (\"Straight leg raise: positive right at 40\ndegrees\") and scale scores.\nallergies: the substance the patient reacts to, with the reaction if stated\n(e.g. \"Codeine (rash)\"). Include \"no known allergies\" only if the text says so;\ndo not infer it from a blank or \"none documented\" field.\nprocedures: ONLY surgical or invasive interventions actually performed on the\npatient, such as an operation, an injection into the spine or a joint, a biopsy\nor a drainage (e.g. \"L5-S1 transforaminal epidural steroid injection, right\",\n\"L4-L5 microdiscectomy\"). Do NOT list: imaging or tests (those are labs);\nphysical therapy exercises or modalities; collars, splints or immobilisation;\npatient transport; office visits, evaluations or consultations; anesthesia;\nreferrals; or anything only planned, recommended or billed."
+}

@@ -171,17 +171,48 @@ def rows_on_line(line, units, bare=None):
     return found
 
 
-def extract_page(text, units, carry=None, reader=None, breaks=()):
+TIME = re.compile(r'(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)')
+ANY_DATE_TOKEN = re.compile(r'(?<!\d)\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?!\d)')       # a numeric date in any order: read or not
+OWN_NUMBER = re.compile(r'(?<![\w.])\d+(?:\.\d+)?(?![\w])')
+
+
+def own_number(line):
+    """Does the line hold a number of its own besides its dates (in any form), times and ids? Then it is a measurement line."""
+    rest = line
+    for a, b in sorted([(a, b) for _, a, b in find_dates(line)] + [m.span() for m in ANY_DATE_TOKEN.finditer(line)] + [m.span() for m in TIME.finditer(line)], reverse=True):
+        rest = rest[:a] + ' ' * (b - a) + rest[b:]
+    return bool(OWN_NUMBER.search(rest))
+
+
+def block_date(lines, number):
+    """Phase 4 item 2 (D1, second design): the date that heads the block of line `number`. Walk up: an empty line or a standard section heading ends the block (None). The FIRST line that prints a date in
+    any form decides and the walk never goes past it: a line that holds a number of its own (a measurement line) or whose date the reader skips (another specimen) gives None, else its last readable date.
+    Signal: a date belongs to what its line carries; a date printed once at the head of a table covers the table until the next date of any kind."""
+    import date_scope                                          # late: date_scope reads this module
+    for k in range(number - 1, -1, -1):
+        if not lines[k].strip() or date_scope._section_heading(lines[k]):
+            return None
+        readable = [d for d, _, _ in find_dates(lines[k])]
+        if readable or ANY_DATE_TOKEN.search(lines[k]):
+            return None if own_number(lines[k]) or not readable else readable[-1]
+    return None
+
+
+def extract_page(text, units, carry=None, reader=None, breaks=(), block_dates=False, heading_mark=False):
     """-> (rows, last date printed on the page). Rows: dict(spec plus start/end as offsets in the page text, date).
-    A row with no date on its line or on the lines above it takes `carry`, the last date of the document's earlier pages (a continued
-    report prints its collection date once)."""
+    A row with no date on its line or on the lines above it takes, with `block_dates` (D1, labs and vital signs), the date that heads its block, however far up; else `carry`, the last date of the
+    document's earlier pages (a continued report prints its collection date once)."""
     out, offset, last_dates = [], 0, []
-    for number, line in enumerate(text.split('\n')):
+    all_lines = text.split('\n')
+    for number, line in enumerate(all_lines):
         for spec in (reader(line, [b - offset for b in breaks if offset <= b < offset + len(line)]) if reader else rows_on_line(line, units)):
             spec = dict(spec, start=offset + spec['start'], end=offset + spec['end'])
-            spec['date_inferred'] = False
+            spec['date_inferred'] = spec['date_from_heading'] = False
             if not spec['date']:
                 spec['date'] = next((d for n, d in reversed(last_dates) if number - n <= DATE_REACH), None)
+                if not spec['date'] and block_dates:
+                    spec['date'] = block_date(all_lines, number)                 # a date the page prints, but above the table: marked date_from_heading
+                    spec['date_from_heading'] = bool(spec['date']) and heading_mark
                 if not spec['date'] and carry:                       # taken from an earlier page of the document: marked, never silent
                     spec['date'], spec['date_inferred'] = carry, True
             out.append(spec)

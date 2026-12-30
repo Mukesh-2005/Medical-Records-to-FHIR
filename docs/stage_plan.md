@@ -3,6 +3,18 @@
 Written 2026-12-08, after Phase 2 Step 2.1 (commit 14daa1d). Updated 2026-12-08 with your answers: verdicts C1–C15 agreed, and a new Phase 2 order (Part 3).
 The aim: the recovery phases *carry out* the original plan, changing it only where outside data showed it was wrong.
 
+## SCOPE FREEZE (owner, 2026-12-25). Stop date: 8 January 2027
+
+**Phase 5 and the remaining Phase 4 items are NEXT STEPS, not work before the stop date.** What they are is listed at the end of this document ("Next steps"), with the comparison on a fresh sealed set, which IS before the stop date.
+
+One exception was allowed: erasing ruled table lines before OCR, one round (`docs/phase4_ruled_lines_design.md`). It met the two lab marks and missed three others (medicines found, one wrong accepted name, pages without tables changed), so it was left off. A second try the owner approved (`CHANGE8_ROWS`: the second reading only adds lab rows for review; designed after seeing the first result, not blind) missed the mark on wrong added rows and is off for good. Both results are in that document.
+
+**Sealed comparison (run once by the owner, recorded 2026-12-30): by the committed rule, THE LLM IS BETTER.** Ours found 38.5% with precision 46.3%, the LLM 85.1% and 65.9% (195 facts, one packet). Limits and figures by kind: `docs/sealed_comparison_results.md` (I188). Not run again.
+
+**Rule changed (owner, 2026-12-30):** "no paid LLM or API" becomes "an LLM reader is allowed as an option; without a key the pipeline works with the rules".
+
+**Third exception to the scope freeze (owner, 2026-12-30):** the LLM reader, `docs/llm_reader_design.md`. Design only until approved. Built and tested by 5 January 2027, or it becomes a next step. A second, smaller sealed set tests it once, blind.
+
 ## How to read this
 
 **Sources** (the tag at the end of a line says where it came from):
@@ -21,7 +33,7 @@ The aim: the recovery phases *carry out* the original plan, changing it only whe
 **Status:** **Tested** = built and scored (the line says on what data) · **Built** = built, not scored · **Planned** = nothing built.
 "Own data" means my own three page layouts. Those scores do **not** show how the pipeline reads someone else's documents (F I44, I45).
 
-**What "original plan" means here.** There is no single signed-off document. It is `plan.pdf`, the four-stage diagram of 11-24, the coverage contract, and the decisions we made since. Your recorded decisions are: no paid LLM or API (Chat 11-21, 11-24), models must suit an 8 GB laptop (Chat 11-24), drop CPT codes (Chat 11-24), drop the four disease families Synthea cannot supply (F I12), build nursing notes (Chat 11-24).
+**What "original plan" means here.** There is no single signed-off document. It is `plan.pdf`, the four-stage diagram of 11-24, the coverage contract, and the decisions we made since. Your recorded decisions are: no paid LLM or API (Chat 11-21, 11-24; changed 2026-12-30: allowed as an option), models must suit an 8 GB laptop (Chat 11-24), drop CPT codes (Chat 11-24), drop the four disease families Synthea cannot supply (F I12), build nursing notes (Chat 11-24).
 **UNSURE:** whether you approved the rest of `plan.pdf` item by item. I have treated it as the working plan.
 
 ## The stages and their two numberings
@@ -277,6 +289,10 @@ ConText marked **0 of 22** own negated conditions as negated (18 read as affirme
 - Phase 4: **lab dates.** Three kinds of error, measured on dev labs (37 of 145 value-right labs): no date given where the date is a section heading above a diagnostic table (16); a guessed date on email pages that is not printed on the page (13; mark `date_inferred`); another printed date picked (8). On sealed, 42% to 81% of dated value-right labs and vitals fail on date or unit (FAILURES I129).
 - Phase 4: **allergies.** 1 of 27 found on sealed (3.7%; dev 23.1%): 22 of the 27 are printed with a SNOMED tag and none of those was found (FAILURES I93). The dev allergy "details" figure is 0% on the new key because the new key now carries a date for every allergy; the pipeline gives one for 2 of 19.
 - Phase 4: **conditions and procedures without SNOMED tags.** Recall without a tag is 0.0% (condition, 39 sealed gold facts) and 4.7% (procedure, 171); with a tag 32.1% and 42.1%. Real records rarely print the tags, so these two kinds will do worse elsewhere (FAILURES I128).
+- Phase 4 (from blind set 4, FAILURES I138): **British spelling in condition names.** "Iron deficiency anaemia" was read as "Iron deficiency" (the vocabulary lists carry the American spelling), so the status "resolved in 2021" after the unread word was not tied. Add spelling variants (anaemia / anemia, oedema / edema, ...) as a matching step, with counts on dev and own sets.
+- Phase 4 (from blind set 4, FAILURES I138/I139; owner 2026-12-22): **one-word condition names (blind miss #5).** `extractor/mentions.py:293` needs a clinical cue or a Problems heading for a one-word condition on a list line with a date or status; "Gastritis (resolved)" and "Hypothyroidism - Status: Active" were not found. Counts of mentions the one-word restriction hides: dev 21 (17 beside a status word; 14 one-word conditions found today), own clean 11, spliced 13, fax 11 (none with a status word), the two blind packets 3 (all with a status word). The negation-from-the-next-line half of the miss was NOT reproduced (0 cases on every set).
+- Phase 4 (same source): **condition dates (blind miss #7).** Conditions take a date only from their own line; medicines and labs also take the latest date within 12 lines above (`rows.DATE_REACH`). Undated condition facts: dev 25 of 112 (15 with a date within reach), own clean 223 of 225 (117), spliced 231 of 233 (123), fax 176 of 176 (76), regression chart 35 of 35 (7). K5 conflicts 0 now and 0 with the reach date on the 46 packets; on the blind packets 2 now, 1 with it. Ambiguous day/month page dates (02/11/2025) are not read as dates.
+- Phase 4 (FAILURES I140): **names ended by a longer label.** A three-word name followed by an unknown one-word label ("Mary Ann Carter Ward: 5") is not written when every page prints it that way (cannot be told from a two-word name plus a two-word label). A way to tell them apart that needs no word list (a label seen elsewhere on the page, column positions) would restore these names.
 - Phase 5: try GLiNER and measure it; entity F1 per type with counts (G7); 2–3 hand-labelled outside packets; Med7 only if needed.
 
 **CODE 3A**
@@ -303,6 +319,7 @@ ConText marked **0 of 22** own negated conditions as negated (18 read as affirme
 **Whole system**
 - Phase 5: end-to-end recovery for baseline and system.
 - Phase 6: timed rehearsal on a packet someone else built; validator tested without internet; report and video.
+- Phase 6 (owner 2026-12-22; FAILURES I143): **a document-level review question for documents with no printed identity** ("does this document belong to this patient?"). The identity check cannot judge a document in which no page prints a name beside a birth date or ID, a birth date or an ID, and so cannot catch a foreign document of that kind (own spliced: 6 of the 13 planted documents, 99 accepted facts). Size, documents with no identity-bearing page, per packet (run 44; documents with no such page / documents in the packet): dev 17 of 69 (4/11, 2/11, 0/14, 4/11, 3/12, 4/10); own clean 150 of 215 (12/17, 12/16, 13/17, 8/13, 12/16, 9/17, 9/17, 13/17, 11/17, 12/17, 13/17, 13/17, 13/17); own spliced 156 of 228 (14/18, 12/18, 9/18, 13/17, 14/18, 13/18, 14/18, 13/18, 11/18, 10/18, 12/17, 8/14, 13/18); fax 201 of 284 (16/22, 9/15, 18/24, 15/20, 18/24, 18/25, 10/20, 17/23, 14/22, 18/23, 13/21, 19/24, 16/21); regression chart 0 of 4. Counted as `identity.json` "unverified" (no page of the document could be checked) the figures are dev 32, own clean 154, spliced 165, fax 205: the extra documents print an identity that could not be compared (spliced packet # and dev packet # have an unresolved reference). Accepted facts in the documents with no identity-bearing page: dev 7 of 137, own clean 2,676 of 3,881, spliced 2,765 of 3,944, fax 1,413 of 1,886.
 
 ## Phase gates
 
@@ -450,3 +467,192 @@ ConText marked **0 of 22** own negated conditions as negated (18 read as affirme
 ## Update 2026-12-17 (I120): conflict policy and fact merging BUILT and measured (88a3b7d). Met P1, P3, P5, P7, P8, P9; missed P2 (dev wrong merges 19 of 57), P4 (12 of 13), P6 (0 of 4, intake medicine lists not read). Validator (P10) waits for the owner.
 
 ## Update 2026-12-21 (I127 to I129): the dev answer key was fixed (gold builder, `docs/gold_builder_design.md`), dev and sealed were re-scored with it as "fixed key, not blind", and four extraction problems were put on the Phase 4 list (EXTRACT section). P3 on dev stays missed (73.1%).
+
+## Update 2026-12-21 (I130): the four remaining Phase 3 items are DESIGNED (docs/phase3_remaining_design.md), not built: identity text and written limit, several-field identity lines, patient details in the Patient resource, condition status. Seven owner decisions wait.
+
+## Update 2026-12-21 (I131): Phase 3 item 4 built. Both bundles now say how far the identity check reached and what it cannot do (tags urn:frs:identity-check and urn:frs:identity-limit, identity.json fields check/summary/limit); the old "identity not checked" text is gone; docs/POLICY.md section 7 states the limit (a wrong-patient document that prints no identity is not caught). Items 3, 1, 2 follow, one per session.
+
+## Update 2026-12-21 (I131): Phase 3 item 4 built and measured on the replay (run 37): 92 of 92 bundles carry the identity-check and identity-limit tags, nothing else moved; validator waits for the owner; option C counts recorded.
+
+## Update 2026-12-21 (I131 addendum, I132): validator on run 37: 0 errors, 46 of 46, no warning about the identity tags. Item 3 step B0 done: the boundary alone reads no more names; the name shape (middle initial, comma form, accents) also blocks; B4 fixed; design amendment waits for the owner. No reader code written.
+
+## Update 2026-12-21 (I133): Phase 3 item 3 built: a name ends at the next label and the name reader takes initials, comma form, accents and particles. B1 67 of 67 right, 0 wrong; B2 0, B3 unchanged, B5 0; names on an ok page: own clean 13 of 13, fax 13 of 13, spliced 12 of 13, dev 5 of 6. Validator waits for the owner (run 38).
+
+## Update 2026-12-21 (I134): Phase 3 item 1 built: Patient name, birth date and gender from ok pages only, never a disputed value; K6 (sex conflict). C1 (**corrected 2026-12-22, I139: not met under the strict check in runs 39 and 40, 1 wrong name on fax; met from run 41**), C3 to C8, C10 met; C2 (birth date coverage) not met on the three own sets because they plant birth-date disagreements (3 of 13 written; 5 of 5 on dev). Validator waits for the owner (run 39).
+
+## Update 2026-12-22 (I134 addendum, I135): item 1 validator clean (run 39: 0 errors, 46 of 46); C2 stays missed (second line recorded). Item 2 session A done: 76 invented cases, status key (197 dev conditions: 134 resolved, 63 active), S5 sheet for the owner. No pipeline change. Next: owner fills S5, then item 2 session B (reader and K5).
+
+## Update 2026-12-22 (I136): Phase 3 item 2 built: condition status (clinicalStatus from a printed status word only), past-mention Conditions in the review bundle, K5. S1-S4, S6-S8, S10 met on the replay (run 40); S5 20 of 20. Validator waits for the owner (run 40). Items 4, 3, 1, 2 done; item 5 next after the validator.
+
+## Update 2026-12-22 (I136 addendum): validator on run 40 clean (0 errors, 46 of 46); items 1 to 4 done. Left: owner's blind set 4 (requirements: docs/blind_set4_requirements.md), full real run, validator, Phase 3 final report.
+
+## Update 2026-12-22 (I137): blind set 4 first run scored (BLIND): identity 20/23, patient 5/6, status 19/23, conflicts 8/10, must_not_be_written 4/4; validator 2 of 2, 0 errors. Nothing fixed or tuned. Misses: "Policy" read into a name, page verdict ok where the key says conflict (design), 3 conditions not found, 1 partial name, historical-marked medicines (no strength conflict), undated conditions (K5 on a changed-over-time pair). Left: owner decides what to do with the misses, the full real run of all sets, the validator, the final report.
+
+## Update 2026-12-22 (I141): Phase 3 final report written (`docs/PHASE3_FINAL_REPORT.md`). Full real run 44 (OCR again): 46 of 46 packets, validator 46 of 46 with 0 errors, identical to the replays in content (order and times differ). **The Phase 3 gate as first written is NOT passed** (two of four lines). No push, no public release yet: the owner decides.
+
+## Update 2026-12-22 (I144): Phase 4, step 0 (NOT blind) and the order of Phase 4
+- **Step 0 (built):** a page whose birth date differs from the packet's reference by one day or one digit while a name or ID agrees gets the verdict `conflict` (never quarantined), as the original design says. 0 pages and 0 accepted facts move on any real set (dev, own clean, spliced, regression chart, fax); the blind set 4 page 4 is now a conflict. FAILURES I144.
+- **Order of Phase 4 (owner, 2026-12-22):** (1) conditions and procedures, tagged and untagged; (2) dates (condition dates and lab dates); (3) allergies; plus the **running-header fix for blank pages** (dev blanks 3 of 6: the running header is read as page content).
+- **Known limits, not Phase 4 work:** fax copies (77 of 95 caught; 18 fail the 95% numbers test on a scan, 17 of them would also fail the text test) and spliced packet # (a planted document that prints an identity, in a packet whose reference is unresolved; 0 accepted facts).
+
+## Update 2026-12-23 (I145, I146): Phase 4 item 1 diagnosis and the name-list design
+- **I145 diagnosis (not blind):** dev misses 724 of 1,117 condition and procedure rows (d name not in the list 418, e a rule blocked it 161, f 49, c 44, g 34, b 18); own clean misses 122 of 231 (d 84, e 29, f 9). Dev packets 01 to 05 come from 2 patients.
+- **I146 design (not built):** widen the condition and procedure lists by SNOMED concept class (`docs/phase4_item1_name_list_design.md`). Waiting for the owner: A1 or A2 (Observation-domain findings), the pass marks, and the seed of the real random-name test. Next changes of item 1 (not designed): cause e (rules at `mentions.py` lines 285, 293, 231, 280), abbreviations and lay forms (design section 7), visit-type lines read as procedures.
+
+## Update 2026-12-23 (I147): Phase 4 item 1, change 1 built (name lists by SNOMED class, variant A2)
+- Built and measured on saved text (run 46 = restage of run 45). Dev rows found 393 -> 647 of 1,117 (57.9%), 0 lost; own clean 109 -> 116; 0 newly accepted facts. Marks set after a simulation on dev: they confirm the build, they do not prove generalisation. The real random-name test waits for the owner's new seed. Validator on run 46: owner runs it.
+- **Phase 4 list, added:** (a) visit-type lines (dev wrong procedure facts 69 -> 133: the source prints them as Encounter or Claim items); (b) shorthand on own clean, 44 rows ("c/o CP", "MI", "Hx HTN", "ECG", "CXR"); (c) everyday words on own clean, 14 rows ("high blood pressure", "high cholesterol", "cancer"); (d) allergy facts made from "Allergy to <thing>" names that are now in the condition list (dev +184 emitted, none accepted) goes into item 3 (allergies).
+
+## Update 2026-12-23 (I148): Phase 4 item 1, change 1 closed; allergy side effect assigned to item 3
+- Run 46 validated (46 of 46, 0 errors). The random-name test (seed 2007, run once) met every approved mark: new conditions 95.3%, procedures 98.7%, controls not below before, traps 0 of 900, negation or family lines made affirmed 0 of 450. No second seed, no tuning. The name lists are shown not to be hand-made by `tests/test_name_list_source.py` (every name comes from an Athena row of the approved class; no hand-written word list was touched).
+- **Allergy side effect (owner, 2026-12-23): it must be settled in the allergy item (item 3), BEFORE the Phase 4 blind test.** What it is: dev allergy facts 17 -> 201 (entries a reviewer sees 16 -> 56, review resources 13 -> 52, different allergies 5 -> 6) because "Allergy to <thing>" names are now in the condition list and the 'allergy phrase' rule turns them into allergy facts, mostly on lines outside an allergy section (encounter reasons); repeats stay apart because of the one-row-per-page line and the dated-against-undated line of the merge rule (`src/policy.py`). None is accepted. The allergy item must decide, with the owner, how these are shown, merged or kept out; the Phase 4 blind test does not start until it is settled and recorded.
+
+## Update 2026-12-23 (I149): Phase 4 item 1, change 2 (cause e) designed; nothing built
+- Design: `docs/phase4_item1_change2_design.md` (marks committed first; traps; simulation). Proposal: R1 section-heading qualifiers (ten general record-state words; needs the owner's decision because the words are hand-chosen) and R2 one-word condition entry with a date and a status. Together dev +43 rows (the committed mark of +50 is missed by 7), own clean +34, 0 new wrong facts, 0 trap pages beyond today's. Waiting for the owner: whether to build R1 + R2, and the seed of the random-name test after the build.
+- **Idea for the allergy item (not built):** merge mentions of the same allergy regardless of date (the dated against undated line of the merge rule is 13 of the 37 extra allergy entries after change 1; the one-row-per-page line is 23). The allergy side effect of change 1 must still be settled in the allergy item before the Phase 4 blind test.
+- **Phase 4 list, added:** cue words in a heading line reach the names under it ("DIAGNOSIS RELATED GROUP CODES:" makes condition facts: 20 of 20 trap pages); a heading such as "Conditions of admission:" opens the Problems block (10 of 20); a brochure list and two lists side by side each make a fact on 1 trap page; about 116 bare tagged procedures in dev table cells stay blocked without the tag as evidence.
+
+
+## Update 2026-12-24 (I150): Phase 4 item 1, change 2 (cause e) built; waits for the validator and the owner's decisions
+- R1 (ten hand-chosen heading words) and R2 (one-word entry with date and status) built with one switch each. Dev rows 647 -> 690 of 1,117 (+43, mark +50 MISSED, not adjusted); own clean 116 -> 150 of 231 (+34, all untagged, from R1). 0 lost, 0 new wrong, traps 32 = 32, strict C1 0. NOT blind. The R1 list was chosen after seeing the headings on our own sets; the own clean gain is not evidence that it generalises.
+- **Open for the owner:** (1) 48 immunisation facts newly accepted on own clean through the word "file" ("IMMUNIZATIONS ON FILE"); (2) the validator on `pipeline_runs_47`; (3) the random-name test for the new rules (new seed, written and committed before the seed is given); (4) the blind heading test (`<data folder>`, scorer `tools/ood/score_headings.py`).
+- **Next change:** the trap faults "DIAGNOSIS RELATED GROUP CODES:" and "Conditions of admission:".
+
+## Update 2026-12-24 (I151): Phase 4 item 1, change 2: validator clean, "file" gate passed, random-name test met, blind heading test waiting
+- Run 47 validated (46 of 46, 0 errors). "file" stays in R1 (newly accepted immunisation facts 100% right by name and date on own clean, spliced and fax). Random-name test seed 2008, once: 11 of 11 marks met. Trap weakness: 20 of 20 invented non-record headings that use the ten words open a block with R1 on (0 of 20 with R1 off); not changed.
+- **Open for the owner:** the blind heading file `<data folder>` is not at that path. Frozen code for it: `c242c49`.
+
+## Update 2026-12-24 (I156): free-sentence scorer written (task 6); NOT run on any real file
+- `tools/ood/free_text_score.py` (7 tests on invented notes, `tests/test_free_text_score.py`): runs `extractor.mentions.find` (with `blocks.find_blocks`, as Stage 3 does, without the later stages) on the `text` of records `{text, entity [char_start, char_end, text, type], filename}` and reports counts only: recall and precision for problems (found conditions) and procedures (found procedures, compared with gold `treatment`), NEGATED mentions apart from affirmed ones (negated gold found, with the right context; found mentions marked negated that match an affirmed gold, and the other way round), and what unmatched found mentions overlap. Entity types test and drug are used only to say what an unmatched mention overlaps. The words of misses go to a `--private` file outside the repository.
+- **ASSUMPTION the owner has not confirmed:** how a gold `negation` entity relates to a problem or treatment. Three modes: `overlap`, `cue` (the negation entity ends before the mention, in the same sentence), `either` (default). The report names the mode used.
+- Limits stated: it measures the mention reader alone (not dates, identity or merging); `find` runs on the whole record text as one page; exact spans and any-overlap matches are both reported.
+- Not looked for and not read: any real free-text file (`<data folder>` stays closed, rule 3e).
+
+## Update 2026-12-24 (I157 to I169): Phase 4 item 2, rounds 2 to 6. Written late, after the independent review (the entries below were not added when the work was done)
+
+**Switches as they stand (`src/extractor/switches.py`, `DEFAULT_ON`).** All Phase 4 work is NOT blind (dev and own sets).
+
+| Switch | What it does | State | Marks |
+|---|---|---|---|
+| (none) | SNOMED name list by concept class (item 1, change 1) | on | marks met; set after a simulation on dev |
+| R1 `CHANGE2_R1` | ten hand-chosen heading words | on | dev +50 rows MISSED (+43); blind heading test MISSED (58.1% and 61.1% against 80%); kept by the owner |
+| R2 `CHANGE2_R2` | one-word condition entry with a date and a status | on | see I150, I151 |
+| F2 `CHANGE3_F2` | "conditions of ..." is not a heading | on | met |
+| F1b `CHANGE3_F1B` | a heading line ending in a colon holds no mention | on | dev precision clause MISSED by 0.03 points; on by the owner's decision |
+| D1 `CHANGE4_D1` | a lab or vital row takes its block's date | **off** | gain mark and MX missed (I163) |
+| D1F `CHANGE4_D1F` | the fallback of D1 | **off** | moved accepted facts to review (I162) |
+| D3 `CHANGE4_D3` | the date nearest before the name | on | met (8 dev rows) |
+| M1 `CHANGE5_M1` | allergy mentions merge whatever date or page | on | met after mark MM3 was withdrawn (I160, I164) |
+| N1 `CHANGE5_N1` | "no known allergies" against a listed allergy is a conflict | on | met |
+| T1 `CHANGE6_T1` | repeated header lines do not count as text on a blank page | on | MT4 MISSED as worded; first full real run: `pipeline_runs_50` (I178) |
+
+- **Items 2 and 3, other designs:** F3, D2, D4, W1 dropped. The optional language-model problem reader was simulated and missed four marks (I167); nothing built.
+- **Round 4 (I165, I166):** validator 46 of 46 on `pipeline_runs_49_m1`; P2 on fax 1.15% (limit 1%, MISSED); free sentences: problems recall 19.3% with the pipeline's reader on 96 practice notes.
+- **Round 5 (I168), read-only safety audit of accepted facts:** wrong values on fax from a lost decimal point, a split unit and digit misreads; labs read from sentences, medicine strengths and insurance percentages; lost column headings.
+- **Round 6 (I169):** the old accepted precision was true only by construction. Fixed figures: fax 89.25%, own clean 98.68%, dev 95.33%. Checks A to J simulated; no set met every mark; nothing built.
+- **Not measured in Phase 4:** the Phase 4 gate of this plan (dev boundary F1 better than Phase 1; own-data scores down at most 2 points). The standard scores were not recorded between 2026-12-16 and 2026-12-24 (`results.csv`).
+
+## Update 2026-12-24 (I170): Phase 4 item 2, round 7
+
+No set of B, G, J2, N, K, L met the marks; none built. Built by the owner's decision: `CHANGE7_SCAN` (on: a lab read from a scanned page is never accepted) and `CHANGE7_J2` (on: second reading, a mark only). E, I and D1 are dropped. Still open: a full real run with OCR (the first with T1 and round 7) and the validator on it (`scripts\run_checks.cmd pipeline_runs_50`, then `scripts\run_validate.cmd pipeline_runs_50`); the accepted-fact marks for own clean, dev and the regression chart are not met. `docs/phase4_round7_results.md`.
+
+## Update 2026-12-25 (I173 to I175): round 7 accepted; B, G, L built; LLM comparison closed
+
+The owner accepted round 7 and, **after seeing the results**, had B, G and L built, one switch each. **Their round 7 marks stay MISSED.** This adds three rows to the switch table above:
+
+| Switch | What it does | State | Marks |
+|---|---|---|---|
+| B `CHANGE7_B` | a lab whose line holds a number nothing accounts for goes to review | on | MISSED; decided after seeing the results |
+| G `CHANGE7_G` | a lab whose specific column heading is not kept goes to review | on | MISSED; decided after seeing the results |
+| L `CHANGE7_L` | a lab read from a sentence or a medicine line goes to review | on | MISSED; decided after seeing the results |
+
+`CHANGE7_SCAN` and `CHANGE7_J2` (I170) stay on. Replay of run 49 (NOT blind): dev 102 of 103 accepted labs right; own clean 3,803 of 3,809. **Known limit: only 3 of 12 accepted labs on the regression chart were right before these checks; with them, 3 of 10.** Details: `docs/phase4_round7_results.md`.
+
+The LLM comparison is closed: no LLM step, no rerun (`docs/compare_llm_results.md`).
+
+## Update 2026-12-25 (I178): full run `pipeline_runs_50` checked
+
+46 of 46 packets, 0 stage failures; validator 92 files, 0 errors. Results equal the last replays; every difference has a known cause, and T1 did what it was built for (dev blank pages 6 of 6). Still open: 95 accepted facts from another patient's pages on the spliced set; cause (I179): two printed formats, `04-OCT-1956` birth dates and `H-1234567` record numbers, are not read. `docs/run50_check.md`.
+
+## Known limits (owner, 2026-12-25; run 50)
+
+- **Accepted results with no date: 6,021** in the accepted bundles of the five sets together (the spliced packets repeat own clean pages, so many are counted twice). Whoever uses these results cannot tell when the test was done.
+- **Unit codes are not confirmed by the validator.** It gave 35,193 "could not check" warnings because online lookup is off. "0 errors" does not say our unit codes are right.
+- **Pages whose identity cannot be read are not checked against the patient:** 95 accepted facts from another patient on spliced (I179). Reading more formats was tried once and is OFF for good: it caught all 13 planted documents and removed the 95, but missed the mark "what is read today keeps its value" through a fault in the tool (I182). **The 95 stay a known limit.** *Exception (I183): the owner allowed one bug-fix rerun after seeing that result; until it passes, the 95 remain.* **The rerun missed a mark of the invented test (I184): off for good, no more reruns.**
+- **Same birth date (I184):** in a packet without a running header, a page of another patient with the same birth date can be taken for the patient's own, even when name and number differ. This is in the pipeline today; how often it happens in real packets is not known. The rule "no readable identity always goes to review" is rejected: it would remove the 95 but also 2,646 of 3,842 correct facts on spliced and 2,656 of 3,878 on own clean.
+
+**Sentences and the sealed set (owner, 2026-12-25):**
+- **The sentence reader is closed (I181). Facts written in sentences are a known limit:** most are not read.
+- **The 50 blind notes stay locked for a future version.** They are not used now.
+- **The sealed set must include some notes written in sentences**, so that this limit shows in the comparison.
+
+## Next steps (after the stop date)
+
+**First (owner, 2026-12-25): which patient a page belongs to.** Two things together:
+- **Read more identity formats.** Pages whose name, birth date or number cannot be read are not checked: 95 accepted facts from another patient on spliced (I179). The change made for this is off (I182, I184).
+- **The same-birth-date weakness (I184).** Without a running header, one shared birth date is enough to join another patient's page to the group. Reading more formats without repairing this lets more such pages through, so the two belong together.
+
+**Phase 4, not finished:**
+- The Phase 4 gate of this plan was not measured (dev boundary F1 better than Phase 1; own-data scores down at most 2 points).
+- Accepted-lab marks not met on fax, own clean, dev or the regression chart; garbled names on fax remain.
+- Scanned ruled tables: OCR loses most cells; erasing the ruled lines first was tried twice and is OFF for good (`docs/phase4_ruled_lines_design.md`; dev labs found 149 -> 310 of 334, not blind). Still open: telling a ruled table from a filled dark bar or a form box; both tries failed on that.
+- Conditions and procedures: visit-type lines read as procedures, shorthand and everyday words, the trap headings ("DIAGNOSIS RELATED GROUP CODES:", "Conditions of admission:"), cue words in heading lines.
+- Dates: D1 and D1F are off; many facts stay undated.
+- The blind heading test missed its mark; free text in running sentences is mostly not read (problems recall 19.3% with the pipeline's reader). The optional scispaCy sentence reader is OFF for good after two rounds (I181).
+
+**Phase 5 (Stage 3/4 quality):** all of it, including re-measuring negation at pipeline level (the optional language-model reader is closed, I181).
+
+**Comparison on a fresh sealed set (owner, 2026-12-25). It happens BEFORE 8 January 2027; it is not one of the next steps. If time is short, the sentence reader round is dropped first.**
+
+**The decision rule (owner, committed before the set is built):**
+- Both methods get **the same page text** and **the same scorer**, on **distinct facts**.
+- A method is **better** if it finds **at least 10 points more** with precision **at most 5 points lower**, or has precision **at least 10 points higher** while finding **at most 5 points less**.
+- Anything else is **"no clear difference"**.
+
+"Distinct facts" is the existing scorer `tools/ood/score_distinct.py`, with the changes of 2026-12-25 below: each fact once, by kind and name (and the number for a lab or vital sign); page, date and unit ignored. "Points" are percentage points over all kinds together.
+
+**How it is run:**
+1. **The pipeline is frozen: run 50 is the version for the sealed test (owner, 2026-12-25).** Version fingerprint `3fea5513db81814f`; the tools refuse any other. The LLM side is `tools/compare_llm/run_sealed_llm.py` (the old Stage 3 file of the first comparison, checked by its fingerprint, and the same model), the result is `tools/ood/sealed_compare.py`, and the owner's steps are in `docs/sealed_set_guide.md`.
+2. On the fresh set, our pipeline and the same LLM reader (the old Stage 3 prompt and settings) run once each.
+3. No change to either after seeing the set or any result.
+4. The owner runs the paid command (and builds the set; Claude never opens it).
+
+**Details fixed before the set is built (2026-12-25; they do not change the rule):**
+- **All pages with text go to the LLM**, also those our pipeline sets aside as another patient's (in the first comparison they were left out). The key holds only the packet's own patient, so another patient's fact counted as wrong for whichever method lists it. The LLM has no patient check in this comparison. *(Scoring replaced by the owner's change below.)*
+- **Every fact a method lists counts**, for ours whatever its review status. The scorer does not look at our "negated" and "family" marks, so a fact we rightly mark as negated counted against our precision. *(Scoring replaced by the owner's change below.)*
+- A page whose LLM reply cannot be read gives no facts and is counted. If the run cannot finish under the $1.00 cap, there is no result.
+- The PDF and the key are locked when our run starts; the result says if they were changed.
+
+**Change of the scoring, for this comparison only (owner, 2026-12-25). The set had not been built and no sealed result existed. The decision rule above is unchanged.**
+
+*Reason:* the old scoring mixed two other things into the comparison of reading: the LLM has no patient check here, so another patient's pages would count against it; and the scorer ignores a "negated" mark, so a rightly negated fact would count against our pipeline.
+
+1. **Pages of another patient are left out of the deciding score, for both methods.** How many facts each method listed from them, and how many our pipeline accepted, is printed separately. A fact belongs to the page it was read on, also when its words are not found there.
+2. **A correctly marked negated fact is neither right nor wrong, for both methods.** "Correctly" means that the answer key lists it as negated (new column `negated`). Marked negated without such a row, it counts as wrong; so does a negated problem listed as current. The LLM has no mark of its own, so a name that itself says "no" ("No fever", "Denies fever", "Fever (denied)", "NKDA") counts as marked; the same test is used for our facts.
+3. **The old figures are printed beside the new ones as "not deciding".**
+
+**Second and last change of the scoring (owner, 2026-12-25). Still no sealed set and no sealed result: `sealed.cmd new` had not been run. The decision rule is unchanged.**
+
+*Reason:* a family illness rightly marked as family history is not a reading mistake either, so it is treated like a negated fact.
+
+1. **A fact correctly marked as family history is neither right nor wrong, for both methods.** "Correctly" means that the key lists it as family (new column `family`). Marked so without such a row, it is wrong; so is a family illness listed as the patient's own.
+2. **A name counts as marked if it says so itself**, such as "Family history of diabetes", "Mother: diabetes" or "Diabetes (mother)". The same test is used for both methods.
+3. **"No family history of ..."** gets `yes` in both columns; then either mark is accepted.
+4. **A marked list** such as "Denies fever, chills" or "Mother: diabetes and gout" is not wrong only if every part is in the key.
+5. Negated and family rows do not count towards the 150 facts. The old figures stay, "not deciding".
+
+**The scorer is frozen again with this change, and there are no more scoring changes.** The fingerprints of its files are in `docs/sealed_scorer_frozen.json`; a test fails if one changes, and the result says whether it is the frozen one.
+
+## LLM reader (2026-12-30)
+
+Version A is final and built, off by default (`docs/llm_reader_design.md` sections 15 and 16). With it on, LLM facts always go to review; facts our rules accept stay accepted unless the LLM read a different number (section 17). For the second set the 95% mark for accepted facts is decided by the owner's hand check, reported beside the scorer's count. Open: the freeze, then the second set. Date: 5 January 2027.
+**2026-12-30, before the freeze:** final full run `pipeline_runs_51` equals run 50 in every fact, status and record, validator 0 errors; the paid one-page test worked (`docs/llm_reader_design.md` section 19). Next: the owner freezes, then runs the second set.
+**2026-12-30, second sealed set (blind, run once): S1 MISSED (found 54.3%, mark 75%), S2 to S11 met; S11 on 2 facts only.** The LLM reader stays experimental and off by default. No more pipeline changes or reruns (`docs/sealed_set2_results.md`).
+
+## Last pipeline change before release (owner, 2026-12-30)
+
+RapidOCR as second reader for numbers in tables on scanned pages: the third try at the ruled-table problem, with a different tool, **not blind**, one try only. Design and marks: `docs/phase4_rapid_rows_design.md`. Any missed mark: off for good, and the release goes out without it. All other ideas from the final audit are next steps.
+
+**Result (2026-12-30): R3 and R4 missed, off for good** (`CHANGE9_RAPID`, FAILURES I196). The release is the pipeline of run 51. Reading scanned ruled tables stays a known limit and a next step.
+
+**Release (2026-12-30):** RapidOCR stays in the code as an experimental switch, off by default, like the LLM reader. No more pipeline work. What comes next is in `docs/NEXT_STEPS.md`.

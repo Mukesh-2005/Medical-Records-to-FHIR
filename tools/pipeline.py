@@ -209,7 +209,8 @@ def second_tier(recs, live, seq, docs, repeats, M, flagged):
 def stage1(recs, M):
     """Blank pages, suspected copies, page types and document boundaries. Returns documents (lists of page numbers) and everything found on the way.
     No page is ever dropped (Phase 3 item 3): a suspected copy stays in the document of the page it copies; only the boundaries are decided without it."""
-    for r in recs: r['text_source'] = 'ocr' if r['text'].strip() else 'none'; r['ocr_mean_conf'] = r['mean_conf']; r.update(S.detect_blank(r))
+    chrome = S.packet_chrome(recs)                            # T1 (CHANGE6_T1, off unless switched on): repeated header lines do not count as the page's text
+    for r in recs: r['text_source'] = 'ocr' if r['text'].strip() else 'none'; r['ocr_mean_conf'] = r['mean_conf']; r.update(S.detect_blank(r, chrome))
     SR.enrich(recs, M['Bm'].steps[0][1], SR.probs_of(M['Bm'], [r['text'] for r in recs]))
     Pc = M['Cm'].predict_proba(np.array([r['cfeat'] for r in recs])); idx = {c: i for i, c in enumerate(M['Cm'].classes_)}
     for r, pc in zip(recs, Pc): r['probs_C'] = {c: float(pc[idx[c]]) if c in idx else 0.0 for c in SR.CLASSES}

@@ -77,7 +77,8 @@ def test_dates_come_from_the_line_or_the_lines_above():
 
 
 @needs_table
-def test_a_date_from_an_earlier_page_and_a_repaired_unit_are_marked_and_go_to_review():
+def test_a_date_from_an_earlier_page_and_a_repaired_unit_are_marked_and_go_to_review(monkeypatch):
+    monkeypatch.setenv('CHANGE7_SCAN', '0')      # this test is about another reason; a scanned lab is otherwise never accepted (test_scanned_labs.py)
     import s3_extract as S3
     import s7_review
     pages = [dict(page=1, doc_id='D1', fate='in document', text_source='ocr', skew=0.0, text='Collected 2024-03-05\nSodium 140 mmol/L'),

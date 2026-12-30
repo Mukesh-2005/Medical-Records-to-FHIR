@@ -1,6 +1,6 @@
 {
-  "_about": "THE ONE PLACE where the folders outside the repository are named (read by src/paths.py and tools/paths_cli.py). 'base' and every entry are placeholders: point them at your own folders. Entries are relative to 'base' unless they hold a drive letter. Environment variable FHIR_PATHS may name another copy of this file.",
-  "base": "data",
+  "_about": "THE ONE PLACE where the folders outside the repository are named (read by src/paths.py and tools/paths_cli.py). 'base' and every entry are placeholders: point them at your own folders, outside the repository (the tools refuse to write licensed tables inside it). A relative base counts from the folder you start the commands in. Entries are relative to 'base' unless they hold a drive letter. Environment variable FHIR_PATHS may name another copy of this file.",
+  "base": "..\\fhir_data",
   "paths": {
     "envs": "envs",
     "medspacy_python": "envs\\medspacy_trial\\Scripts\\python.exe",
@@ -16,6 +16,8 @@
     "blind_labs": "blind\\blind_labs",
     "blind_labs2": "blind\\blind_labs2",
     "blind_labs3": "blind\\blind_labs3",
-    "runs": "runs"
+    "runs": "runs",
+    "notes_train": "eval\\free_text_train",
+    "notes_private": "eval\\free_text_private"
   }
 }

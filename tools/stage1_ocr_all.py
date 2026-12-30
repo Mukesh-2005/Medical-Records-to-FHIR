@@ -47,14 +47,16 @@ def recall(truth, ocr):
     return (round(hit / tot, 4) if tot else None), (round(nh / sum(nt.values()), 4) if nt else None)
 
 
-def ocr_page(args):
-    """args = (pdf_path, page_index). Returns the page record. Retries once on an empty/failed Tesseract run."""
-    pdf, i = args
-    t0 = time.perf_counter()
+def page_picture(pdf, i):
+    """The picture of page i (from 0) that is read: rendered at DPI in grey, enlarged SCALE times."""
     doc = pymupdf.open(pdf); pg = doc[i]
     pm = pg.get_pixmap(dpi=DPI, colorspace=pymupdf.csGRAY)
     a = np.frombuffer(pm.samples, np.uint8).reshape(pm.height, pm.width); doc.close()
-    img = Image.fromarray(a); img = img.resize((img.width * SCALE, img.height * SCALE), Image.LANCZOS)
+    img = Image.fromarray(a); return img.resize((img.width * SCALE, img.height * SCALE), Image.LANCZOS)
+
+
+def read_picture(img):
+    """-> (words [left, top, width, height, conf, text, block, par, line], error or None) of one picture. Retries once on an empty/failed Tesseract run."""
     fd, tmp = tempfile.mkstemp(suffix='.png', prefix=f'ocr{os.getpid()}_'); os.close(fd)
     err = None; rows = []
     try:
@@ -74,6 +76,15 @@ def ocr_page(args):
     for x in rows:
         if len(x) >= 12 and x[11].strip() and float(x[10]) >= 0:
             words.append([int(x[6]), int(x[7]), int(x[8]), int(x[9]), round(float(x[10]), 1), x[11], int(x[2]), int(x[3]), int(x[4])])  # left,top,w,h,conf,text,block,par,line
+    return words, err
+
+
+def ocr_page(args):
+    """args = (pdf_path, page_index). Returns the page record."""
+    pdf, i = args
+    t0 = time.perf_counter()
+    img = page_picture(pdf, i)
+    words, err = read_picture(img)
     by = collections.OrderedDict()
     for w in words: by.setdefault((w[6], w[7], w[8]), []).append(w)
     text = '\n'.join(' '.join(w[5] for w in sorted(ws, key=lambda z: z[0])) for ws in by.values())

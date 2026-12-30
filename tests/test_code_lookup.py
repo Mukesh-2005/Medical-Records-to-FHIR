@@ -173,7 +173,9 @@ def test_a_lab_takes_a_loinc_name_and_the_unit_can_only_reject(index):
     assert lab('Zedcytes Bld') == (None, 'unmapped', [])
 
 
-def test_a_code_from_a_method_below_the_line_or_never_measured_is_only_a_suggestion():
+def test_a_code_from_a_method_below_the_line_or_never_measured_is_only_a_suggestion(monkeypatch):
+    monkeypatch.setenv('CHANGE7_SCAN', '0')      # this test is about another reason; a scanned lab is otherwise never accepted (test_scanned_labs.py)
+    monkeypatch.setenv('CHANGE7_B', '0')         # its made-up lab has no value read (test_lab_checks.py covers check B)
     import s7_review
     page = 'Zedin 5 mg/dL'
     def judged(kind, method):

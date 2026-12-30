@@ -5,11 +5,13 @@ __pycache__/
 # data and outputs are never part of this repository
 data/
 bundles/
-models/
+models/*
+!models/stage1_all.pkl
 rendered/
 runs/
 pipeline_runs_*/
 *.sqlite
 *.xlsx
 *.pdf
+!sample/sample_packet.pdf
 .env

@@ -5,6 +5,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'src'))
+import pytest
+
 import run
 from records import write_json
 
@@ -54,7 +56,7 @@ def test_resume_runs_only_what_is_unfinished_and_validates_everything_once(tmp_p
         (inputs / f'packet_{n}' / 'packet.pdf').write_bytes(b'made up %d' % n)
     ran = []
 
-    def fake_packet(pdf, out_dir, model, info):
+    def fake_packet(pdf, out_dir, model, info, llm=None):
         ran.append(os.path.basename(os.path.dirname(pdf)))
         record = dict(packet_id=run.packet_id_of(pdf), pages=1, documents=1, blank=0, dropped=0, review_queue=0, readers_failed=0, seconds=0, **info)
         packet(os.path.join(out_dir, record['packet_id']), **record)
@@ -77,3 +79,11 @@ def test_resume_runs_only_what_is_unfinished_and_validates_everything_once(tmp_p
     assert not os.path.exists(os.path.join(second, 'ocr_pages.json'))
     assert call('--validate-only', str(out)) == 0 and validated == [4]                          # two bundles per packet
     assert 'already finished with this version, skipped' in capsys.readouterr().out
+
+
+def test_two_runs_of_one_packet_are_never_validated_together(tmp_path):
+    for name in ('ours', 'combined'):
+        (tmp_path / name / 'abc').mkdir(parents=True)
+        (tmp_path / name / 'abc' / 'run.json').write_text(json.dumps(dict(packet_id='abc')), encoding='utf-8')
+    with pytest.raises(run.Refused, match='one after the other'):
+        run.validate_only([str(tmp_path / 'ours'), str(tmp_path / 'combined')])

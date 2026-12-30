@@ -36,6 +36,7 @@ def test_triage_fills_fields_for_ocr_and_text_layer_facts():
 
 
 def test_poorly_read_page_sends_ocr_facts_to_review_but_not_text_layer_facts(monkeypatch):
+    monkeypatch.setenv('CHANGE7_SCAN', '0')      # this test is about another reason; a scanned lab is otherwise never accepted (test_scanned_labs.py)
     monkeypatch.setattr(s7_review, 'MIN_PAGE_OCR_CONFIDENCE', 80.0)
     a, b, c = fact(n=1), fact(n=2, text_source='text_layer'), fact(n=3)
     s7_review.triage('p', [a], pages(70.0))
@@ -65,7 +66,8 @@ def test_vital_sign_without_unit_is_a_plain_observation_and_has_a_target():
     assert f.fhir_target.startswith('review_bundle.json: Observation.valueQuantity (resource ')
 
 
-def test_target_for_accepted_lab_and_for_a_fact_left_out():
+def test_target_for_accepted_lab_and_for_a_fact_left_out(monkeypatch):
+    monkeypatch.setenv('CHANGE7_SCAN', '0')      # this test is about another reason; a scanned lab is otherwise never accepted (test_scanned_labs.py)
     a, b = fact(n=1), fact(n=2, context='negated')
     build([a, b])
     assert a.status == 'accepted' and a.fhir_target.startswith('bundle.json: Observation.valueQuantity (resource ')

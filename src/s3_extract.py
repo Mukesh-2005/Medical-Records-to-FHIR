@@ -11,7 +11,7 @@ import os
 import re
 import statistics
 
-from extractor import blocks, lab_print, lines, medicines, mentions, rows, wrap
+from extractor import blocks, lab_print, lines, medicines, mentions, rows, switches, wrap
 from extractor.units import Units
 from records import CONTEXTS, KINDS, Fact, is_read
 
@@ -145,12 +145,12 @@ def run(packet_id, extract_pages, documents):
                     store[chain] = store[page['doc_id']]
         names, first = load_names(), len(facts)
         page['blocks'] = blocks.find_blocks(page['text'], names.is_item if names else None)
-        found, carry[chain] = rows.extract_page(page['text'], _UNITS[0], carry.get(chain))
+        found, carry[chain] = rows.extract_page(page['text'], _UNITS[0], carry.get(chain), block_dates=switches.on('d1') or switches.on('d1f'), heading_mark=switches.on('d1f'))
         found = whole_names(found, page['text'], geo, _UNITS[0])
         above = carry_head.get(chain, (False, False))
         carry_head[chain] = tuple(a or b for a, b in zip(above, lab_print.headings(page['text'].split('\n'))))
         for r in lab_print.add(found, page['text'], above, sure):                       # Step 2.7c: printed flag and range
-            marks = (['unit_repaired'] if r['unit_repaired'] else []) + (['date_inferred'] if r['date_inferred'] else []) + r.get('name_marks', []) + ([r['unit_mark']] if 'unit_mark' in r else [])
+            marks = (['unit_repaired'] if r['unit_repaired'] else []) + (['date_inferred'] if r['date_inferred'] else []) + (['date_from_heading'] if r.get('date_from_heading') else []) + r.get('name_marks', []) + ([r['unit_mark']] if 'unit_mark' in r else [])
             if {'flag_confidence', 'limit_confidence'} & set(r.get('lab_print', {})):
                 marks.append('read_from_scan')              # a visible mark only: s7_review decides on the confidence
             facts.append(Fact(
@@ -160,7 +160,7 @@ def run(packet_id, extract_pages, documents):
                 value=dict(name=r['name'], value=r['value'], comparator=r['comparator'], unit=r['unit'], unit_ucum=r['unit_ucum'], unit_printed=r['unit_printed'],
                            unit_confidence=0.0 if 'unit_mark' in r else 0.6 if r['unit_repaired'] else 0.9, **r.get('lab_print', {})),
                 date=r['date'], text_source=page['text_source'], extraction_method=f"row pattern ({r['how']}: {r['basis']})" if 'unit_mark' in r else f"row pattern ({r['how']} unit)", marks=marks,
-                extraction_confidence=0.75 if r['date_inferred'] else {'table': 0.9, 'alias': 0.9, 'composite': 0.85, 'repaired': 0.8, 'no unit': 0.6, 'unit not recognised': 0.6}[r['how']]))
+                extraction_confidence=0.75 if r['date_inferred'] or r.get('date_from_heading') else {'table': 0.9, 'alias': 0.9, 'composite': 0.85, 'repaired': 0.8, 'no unit': 0.6, 'unit not recognised': 0.6}[r['how']]))
         meds, carry_med[chain] = rows.extract_page(page['text'], None, carry_med.get(chain), reader=medicines.rows_on_line, breaks=page.get('breaks', ()))
         for r in meds:
             marks = ['date_inferred'] if r['date_inferred'] else []
@@ -177,24 +177,41 @@ def run(packet_id, extract_pages, documents):
             f.section = blocks.section_at(page['blocks'], f.span_start)
         if not names:
             continue
-        specs, page['unclassified_mentions'], flags = mentions.find(
-            page['text'], names, page['blocks'], page.get('breaks', ()), taken=[(f.span_start, f.span_end, f.kind) for f in on_page])
+        facts.extend(mention_facts(packet_id, page, names, on_page, len(facts)))
+    close_facts(facts, {p['page']: p['text'] for p in extract_pages}, load_names())
+    return facts
+
+
+def mention_facts(packet_id, page, names, on_page, number, flags_on=True):
+    """The mention facts of one page (Step 2.5e): conditions, procedures, allergies, immunizations and drug names without a strength, as Facts.
+    `on_page`: the page's row and medicine facts (the extractor leaves them where they are; a medicine inside an allergy wording or an allergy
+    section gets its flag when `flags_on`). `number`: how many facts the packet already holds, so that fact ids go on counting. Sets
+    page['unclassified_mentions']. Used by `run` and, for a changed name list, by tools/replay_post.restage3 (which passes flags_on=False: the saved
+    medicines already carry their flags)."""
+    specs, page['unclassified_mentions'], flags = mentions.find(
+        page['text'], names, page['blocks'], page.get('breaks', ()), taken=[(f.span_start, f.span_end, f.kind) for f in on_page])
+    if flags_on:
         for n, mark in flags.items():
             on_page[n].marks.append(mark)
-        on = kinds_on()
-        for r in specs:
-            if ('prose_medication' if r['kind'] == 'medication' else r['kind']) not in on:
-                continue
-            facts.append(Fact(
-                fact_id=f'{packet_id}-{len(facts) + 1:05d}', kind=r['kind'], packet_id=packet_id, doc_id=page['doc_id'], page=page['page'],
-                span_start=r['start'], span_end=r['end'], source_text=page['text'][r['start']:r['end']], value=dict(name=r['name']),
-                date=r['date'], context=r['context'], section=blocks.section_at(page['blocks'], r['start']), text_source=page['text_source'],
-                extraction_method=f"mention: {r['evidence']}{', printed tag' if r['tagged'] else ''}", marks=r['marks'], extraction_confidence=r['confidence']))
-    mark_two_drug_products(facts, {p['page']: p['text'] for p in extract_pages}, load_names())
+    on = kinds_on()
+    out = []
+    for r in specs:
+        if ('prose_medication' if r['kind'] == 'medication' else r['kind']) not in on:
+            continue
+        out.append(Fact(
+            fact_id=f'{packet_id}-{number + len(out) + 1:05d}', kind=r['kind'], packet_id=packet_id, doc_id=page['doc_id'], page=page['page'],
+            span_start=r['start'], span_end=r['end'], source_text=page['text'][r['start']:r['end']], value=dict(name=r['name']),
+            date=r['date'], context=r['context'], section=blocks.section_at(page['blocks'], r['start']), text_source=page['text_source'],
+            extraction_method=f"mention: {r['evidence']}{', printed tag' if r['tagged'] else ''}", marks=r['marks'], extraction_confidence=r['confidence']))
+    return out
+
+
+def close_facts(facts, texts, names):
+    """The marks Stage 3 puts on a list of facts once they are all found: a medicine joined to another drug's by "/", and a kind below its precision line."""
+    mark_two_drug_products(facts, texts, names)
     for f in facts:
         if rule_kind(f) in REVIEW_ONLY:
             f.marks.append('kind_below_precision')
-    return facts
 
 
 def whole_names(found, text, geo, units):

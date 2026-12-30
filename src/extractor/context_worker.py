@@ -28,6 +28,34 @@ MORE_CUES = [(w, 'HISTORICAL', 'FORWARD') for w in ('previously', 'status post',
             [(w, 'HISTORICAL', 'FORWARD') for w in ('previous episode', 'previous episodes')]
 FLAG_OF = dict(negated='NEGATED_EXISTENCE', historical='HISTORICAL', family='FAMILY', hypothetical='HYPOTHETICAL', uncertain='POSSIBLE_EXISTENCE')
 FLAG_OF_SECTION = dict(family_history='family', past_medical_history='historical')
+# I139. medspaCy's sectionizer recognises a heading only with its colon ("DISCHARGE MEDICATIONS:"). Typeset reports print many headings as a line of their own with no colon,
+# and a history or family section then ran on to the end of the page and marked every mention below it historical or family. A line that holds nothing but a standard clinical
+# heading ends such a section, with or without the colon. The headings are medspaCy's own default section list (read from the library at run time, the history and family headings
+# left out because they start a section instead of ending one) and the section titles of HL7 C-CDA R2.1; no word was taken from a test page. Only a whole line counts: the
+# words "medications were reviewed" inside a sentence, or a longer line that merely starts with a heading, do not.
+SECTION_FLAGGED = ('past_medical_history', 'family_history')
+CCDA_TITLES = ('plan of treatment', 'plan of care', 'assessment and plan', 'allergies and intolerances', 'medications administered', 'hospital discharge instructions',
+               'hospital discharge medications', 'hospital discharge diagnosis', 'procedures', 'results', 'immunizations', 'reason for visit', 'reason for referral',
+               'review of systems', 'vital signs')
+
+
+def heading_key(line):
+    return ' '.join(line.strip().rstrip(':').split()).lower()
+
+
+def heading_table(sectionizer):
+    table = {heading_key(r.literal) for r in sectionizer.rules if r.category not in SECTION_FLAGGED and r.literal}
+    return table | set(CCDA_TITLES)
+
+
+def heading_starts(text, table):
+    """Offsets of the lines that hold nothing but a standard clinical heading."""
+    out, offset = [], 0
+    for line in text.split('\n'):
+        if line.strip() and heading_key(line) in table:
+            out.append(offset + len(line) - len(line.lstrip()))
+        offset += len(line) + 1
+    return out
 
 
 def peak_mb():
@@ -61,15 +89,17 @@ def line_ends(text):
     return out
 
 
-def flags(entity, doc, text, spans):
+def flags(entity, doc, text, spans, heads=()):
     """The entity's marks, counting only the cues that pass context_cues.keep_cue; a mark that came from the section heading stays."""
     modifiers = list(entity._.modifiers)
     out = {}
+    section = entity._.section
+    ended = bool(section is not None and entity._.section_category in SECTION_FLAGGED and any(doc[section.title_end - 1].idx < h <= entity.start_char for h in heads))
     for flag, category in FLAG_OF.items():
         mine = [m for m in modifiers if m.category == category]
         kept = [m for m in mine if context_cues.keep_cue(category, doc[m.modifier_span[0]:m.modifier_span[1]].start_char,
                                                          doc[m.modifier_span[0]:m.modifier_span[1]].end_char, text, spans)]
-        from_section = FLAG_OF_SECTION.get(entity._.section_category) == flag or (not mine and bool(getattr(entity._, 'is_' + flag)))
+        from_section = False if ended else FLAG_OF_SECTION.get(entity._.section_category) == flag or (not mine and bool(getattr(entity._, 'is_' + flag)))
         out[flag] = bool(kept) or from_section
     sentence = entity.sent
     if context_cues.past(text, entity.start_char, entity.end_char, sentence.start_char, sentence.end_char, spans):
@@ -94,6 +124,7 @@ def main():
     for name in ('medspacy_pyrush', 'medspacy_context', 'medspacy_sectionizer'):
         nlp.add_pipe(name)
     pyrush, context, sectionizer = (nlp.get_pipe(n) for n in ('medspacy_pyrush', 'medspacy_context', 'medspacy_sectionizer'))
+    table = heading_table(sectionizer)
     context.add([ConTextRule(literal=w, category=c, direction=d) for w, c, d in MORE_CUES])
     pages, targets = {}, {}
     for page in request['pages']:
@@ -119,13 +150,19 @@ def main():
             sections.append(dict(category=s.category, title=title.text, start=title.start_char, end=title.end_char,
                                  body_start=doc[s.body_start:s.body_end].start_char if s.body_end > s.body_start else title.end_char,
                                  body_end=doc[s.body_start:s.body_end].end_char if s.body_end > s.body_start else title.end_char))
+        heads = heading_starts(page['text'], table)
+        for sec in sections:                                                  # the section as diagnostics show it ends at the heading, too
+            if sec['category'] in SECTION_FLAGGED:
+                cut = next((h for h in heads if sec['end'] < h < sec['body_end']), None)
+                if cut is not None:
+                    sec['body_end'] = cut
         pages[str(page['page'])] = dict(sections=sections)
         spans = [(start, end) for start, end, _ in page['targets']]
         for start, end, ident in page['targets']:
             e = next((x for x in doc.ents if x.start_char <= start < x.end_char or start <= x.start_char < end), None)
             if e is None:
                 continue
-            targets[str(ident)] = dict(section=e._.section_category, **flags(e, doc, page['text'], spans))
+            targets[str(ident)] = dict(section=e._.section_category, **flags(e, doc, page['text'], spans, heads))
     sys.stdout.write(json.dumps(dict(pages=pages, targets=targets, seconds=round(time.time() - t0, 2), peak_mb=peak_mb(),
                                      versions=dict(spacy=spacy.__version__, medspacy=getattr(medspacy, '__version__', '1.3.1')))))
 

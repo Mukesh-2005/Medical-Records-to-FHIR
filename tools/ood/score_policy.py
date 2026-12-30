@@ -143,6 +143,21 @@ def bundle_of(folder, name):
     return entries, by_url
 
 
+def open_conflict_types(folder):
+    """The types of the conflicts a packet's `conflicts.csv` lists ('birth date', 'sex', 'medicine strength', ...); empty when the file is missing."""
+    path = os.path.join(folder, 'conflicts.csv')
+    if not os.path.isfile(path):
+        return set()
+    with open(path, encoding='utf-8', newline='') as f:
+        return {row['type'] for row in csv.DictReader(f)}
+
+
+def birth_date_written_in_conflict(resource, conflict_types):
+    """P7 (fixed 2026-12-22): a Patient whose birthDate is written while a birth-date conflict is open in the same packet. The old line counted every Patient that had a
+    birthDate, which was a test from before the Patient carried one; a written birth date is right whenever no birth-date conflict is open."""
+    return resource.get('resourceType') == 'Patient' and 'birthDate' in resource and 'birth date' in conflict_types
+
+
 def check_output(old, new, facts, held, C):
     """P1 and P7 on one packet."""
     before = J(os.path.join(old, 'facts.json')) + J(os.path.join(old, 'quarantine.json'))['facts']
@@ -151,6 +166,7 @@ def check_output(old, new, facts, held, C):
     C['P1 facts after'] += len(after)
     C['P1 facts whose content changed'] += sum(content(f) != content(after[f['fact_id']]) for f in before if f['fact_id'] in after)
     seen = collections.Counter()
+    open_types = open_conflict_types(new)
     conflicted = {f['fact_id'] for f in facts if f['conflicts']}
     issues = []
     for name in ('bundle.json', 'review_bundle.json'):
@@ -165,7 +181,7 @@ def check_output(old, new, facts, held, C):
                 C['P1 members whose page is not in the Provenance'] += sum(after[i]['page'] not in pages for i in ids)
             if name == 'bundle.json':
                 C['P7 accepted records that are part of a conflict'] += bool(conflicted & set(ids))
-                C['P7 birth dates written while in conflict'] += r['resourceType'] == 'Patient' and 'birthDate' in r
+                C['P7 birth dates written while in conflict'] += birth_date_written_in_conflict(r, open_types)
             if r['resourceType'] == 'DetectedIssue':
                 issues.append((r, {page_of(x['reference']) for x in r['evidence'][0]['detail']},
                                {i['value'] for x in r.get('implicated', []) for i in by_url[x['reference']].get('identifier', []) if i['system'] == 'urn:frs:fact-id'}))
