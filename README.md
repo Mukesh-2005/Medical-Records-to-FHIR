@@ -297,6 +297,19 @@ The blind tests used a frozen version of the code. After it, only the RapidOCR s
 
 Short code marks such as `91df1e4`, and entry numbers such as I46 in the documents, point to the private working history. They do not exist in this repository. A few folder names and test names were replaced for publishing.
 
+## Local web app
+
+A small local page lets you upload a PDF, run the pipeline, and look at the results.
+
+One-time setup:
+1. Set up the environment as described above (`.venv` and `requirements.txt`).
+2. Install the app's extra package: `.\.venv\Scripts\python.exe -m pip install -r requirements-ui.txt`
+3. Open `start_app.bat` and set the `FHIR_PATHS` line to the path of your own copy of `paths.json`. The licensed reference data must be downloaded separately.
+
+To run: double-click `start_app.bat`, then click "Try the sample" or upload a PDF.
+
+Uploads and outputs are saved in a `ui_data` folder next to the repo, not inside it.
+
 ## Licence
 
 **AGPL-3.0** (`LICENSE`), because the pipeline uses PyMuPDF, which is AGPL-3.0 or commercial. Licences of the libraries, models and data are listed in `NOTICE.md`.
