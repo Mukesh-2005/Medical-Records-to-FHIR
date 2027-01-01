@@ -9,10 +9,10 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-INBOX = Path(r"D:\FHIR\ui_inbox")
-OUTROOT = Path(r"D:\FHIR\ui_out")
-SAMPLE = Path(r"D:\FHIR\release\Medical-Records-to-FHIR\sample\sample_packet.pdf")
-CONFIG = r"D:\FHIR\paths_local.json"
+ROOT = Path(__file__).resolve().parent
+INBOX = ROOT.parent / "ui_data" / "inbox"
+OUTROOT = ROOT.parent / "ui_data" / "out"
+SAMPLE = ROOT / "sample" / "sample_packet.pdf"
 
 OUT = None  # set once a run has finished
 
@@ -42,7 +42,7 @@ def value_text(v):
 
 def run_pipeline(pdf):
     OUTROOT.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, FHIR_PATHS=CONFIG)
+    env = dict(os.environ)
     with st.spinner("Running the pipeline. This takes a few minutes."):
         proc = subprocess.run(
             [sys.executable, "src\\run.py", str(pdf), "--out", str(OUTROOT)],
